@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FreeChat TUI — full terminal client for FreeChat</title>
+<meta name="description" content="FreeChat TUI: a full Node terminal client for the FreeChat gateways — every gateway plus direct-only NVIDIA NIM, SambaNova and a custom OpenAI-compatible endpoint. Runtime model discovery, streaming, tools, MCP, themes.">
+<meta name="author" content="Mark44928">
+<meta name="theme-color" content="#fcfaf4">
+<link rel="canonical" href="https://mark44928.github.io/FreeChatTUI/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Mark44928">
+<meta property="og:title" content="FreeChat TUI — full terminal client for FreeChat">
+<meta property="og:description" content="A full Node terminal client for the FreeChat gateways plus direct-only NVIDIA NIM, SambaNova and a custom endpoint. Streaming, tools, MCP, themes.">
+<meta property="og:url" content="https://mark44928.github.io/FreeChatTUI/">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="FreeChat TUI — full terminal client for FreeChat">
+<meta name="twitter:description" content="A full Node terminal client for the FreeChat gateways plus direct-only NVIDIA NIM, SambaNova and a custom endpoint.">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "FreeChatTUI", "url": "https://mark44928.github.io/FreeChatTUI/", "description": "A full terminal client for the FreeChat gateways plus direct-only NVIDIA NIM, SambaNova and a custom OpenAI-compatible endpoint. Runtime model discovery, streaming, tools, MCP, themes.", "author": {"@type": "Person", "name": "Mark44928", "url": "https://github.com/Mark44928"}, "license": "https://github.com/Mark44928/FreeChatTUI/blob/main/LICENSE", "programmingLanguage": "JavaScript", "applicationCategory": "UtilitiesApplication", "operatingSystem": "Android, Linux"}</script>
+<style>
+:root{--bg:#f6f1e7;--card:#fffdf9;--fg:#26221a;--muted:#6b6558;--accent:#9a3b1f;--line:#e4ddcd}
+*{box-sizing:border-box}
+html{background:var(--bg)}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;max-width:780px;margin:2rem auto;background:var(--card);color:var(--fg);line-height:1.7;padding:2.5rem 2.75rem;border-radius:10px;box-shadow:0 1px 3px rgba(38,34,26,.08);border-top:3px solid var(--accent)}
+h1{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:2.1rem;margin:0 0 .4rem}
+h2{font-family:Georgia,"Times New Roman",serif;font-size:1.2rem;margin:2rem 0 .8rem;padding-bottom:.3rem;border-bottom:1px solid var(--line)}
+p,li{color:var(--muted)}
+a{color:var(--accent);text-decoration:none}
+a:hover{text-decoration:underline}
+pre{background:#26221a;color:#f1ead9;border-radius:8px;padding:1.1rem 1.25rem;overflow-x:auto;font-size:.85rem;line-height:1.55}
+code{background:#f1ead9;padding:.1em .35em;border-radius:4px;font-size:.9em;color:#26221a}
+footer{color:var(--muted);font-size:.85rem;margin-top:3rem}
+ul{padding-left:1.25rem}
+@media(max-width:600px){body{margin:0;border-radius:0;padding:1.5rem}}
+</style>
+</head>
+<body>
+<h1>FreeChat TUI</h1>
+<p><strong>A full terminal client for FreeChat.</strong> Every gateway, tools, MCP, chats and keys — plus direct-only providers the browser build cannot reach: <strong>NVIDIA NIM</strong>, <strong>SambaNova</strong>, and any custom OpenAI-compatible endpoint. Node 24 + <a href="https://github.com/earendil-works/pi-tui">pi-tui</a>, no build step.</p>
+<p><a href="https://github.com/Mark44928/FreeChatTUI">Source</a> · <a href="https://github.com/Mark44928/FreeChatTUI/blob/main/README.md">README</a></p>
+
+<h2>Quick start</h2>
+<pre>npm install
+node bin/freechat-tui           # or: make start
+freechat-tui --list-gateways    # every gateway + whether it needs a key
+freechat-tui --list-models      # live catalogs, free models first
+make check                      # lint + the test suite</pre>
+
+<h2>Real output</h2>
+<pre>$ freechat-tui
+ FreeChat TUI · New chat · ● kilo/prime-intellect/intellect-4:free · 1M
+▾ Thought for 2s
+ FreeChat · kilo/prime-intellect/intellect-4:free · 9:29 PM
+ The best stack for a FreeChat TUI is Node + pi-tui: it imports the
+ web app's own gateway, tool and MCP modules unchanged&hellip;
+──────────────────────────────────────────────────────────────
+░░░░░░░░░░░░ ~313 / 1M · Ctrl+P commands · Ctrl+K models · /help</pre>
+<p>(The model is auto-picked from the free catalog; the answer is generated live.)</p>
+
+<h2>How it works</h2>
+<p>Discovers models at runtime from each gateway's own <code>/models</code> plus the models.dev index — never a hardcoded list — and shows free models first. A live-preview theme picker (<code>Ctrl+T</code>) re-themes the whole UI as you arrow through it. It streams replies with reasoning, runs the built-in tools and the GitHub/Wolfram MCP clients, and persists chats locally. Like the web app it opens on a blank composer, never restoring your last chat. Keys stay on your machine (<code>~/.config/freechat-tui</code>), and a terminal talks to providers directly, so no key ever transits a public CORS relay.</p>
+
+<h2>More from Mark44928</h2>
+<ul>
+<li><a href="https://github.com/Mark44928/FreeChat">FreeChat</a> — the no-login web app this mirrors</li>
+<li><a href="https://github.com/Mark44928/OhMyTux">OhMyTux</a> — pipe anything to Tux, get roasted</li>
+<li><a href="https://github.com/Mark44928">GitHub profile</a> · <a href="https://mark44928.github.io/Mark44928/">project hub</a></li>
+</ul>
+<footer>MIT · Termux + Linux · by <a href="https://github.com/Mark44928">Mark44928</a></footer>
+</body>
+</html>
