@@ -16,9 +16,11 @@ Run: `node bin/freechat-tui` (or `make start`). Gate: `make check`.
 - **No hardcoded model ids, ever.** Model lists come from each gateway's
   `/models` plus the models.dev index, at runtime. The free/paid flag comes
   from each gateway's own signal (`isFree`), and `catalog.visibleModels` is the
-  single place that decides what the picker shows: free rows only where a
-  gateway exposes free rows, full catalog for gateways with none (NVIDIA NIM,
-  SambaNova, Custom). `Settings → Show paid models` lifts the filter.
+  base list: free rows only where a gateway exposes free rows, full catalog for
+  gateways with none (NVIDIA NIM, SambaNova, Custom). `Settings → Show paid
+  models` lifts that filter; the picker (`pickerModels`) then hides keyed
+  providers with no key set (`Settings → Hide keyed providers without a key`, on
+  by default).
 - **No CORS relays.** A terminal is not a browser: every gateway is called
   directly. Never add proxy URLs back; that was a browser-only workaround and
   leaked keys through public relays.

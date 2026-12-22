@@ -354,6 +354,14 @@ export class App {
     });
   }
 
+  // What the model picker offers. "Hide keyed providers without a key" (default
+  // on) omits keyed gateways that have no key set, so the list only holds models
+  // you can send to right now; turn it off to also browse the bring-your-own-key
+  // catalogs (NVIDIA NIM, SambaNova, custom).
+  pickerModels() {
+    return this.cfg.settings.hideKeyedNoKey === false ? this.visibleModels() : this.usableModels();
+  }
+
   effortValues() {
     const meta = this.currentModelMeta();
     const opts = meta && meta.reasoningOptions && meta.reasoningOptions.length
@@ -641,6 +649,13 @@ export class App {
         currentValue: this.cfg.settings.showPaid ? "on" : "off",
         values: ["off", "on"],
         description: "List every catalog row in the model picker instead of free models only.",
+      },
+      {
+        id: "hideKeyedNoKey",
+        label: `${T.iconGap("key", T.accent)}Hide keyed providers without a key`,
+        currentValue: this.cfg.settings.hideKeyedNoKey === false ? "off" : "on",
+        values: ["on", "off"],
+        description: "Omit models from gateways that need an API key you haven't set, so the picker only lists models you can use now.",
       },
       {
         id: "icons",
@@ -943,6 +958,10 @@ export class App {
         store.saveConfig(this.cfg);
         this.applyModels();
         break;
+      case "hideKeyedNoKey":
+        this.cfg.settings.hideKeyedNoKey = value !== "off";
+        store.saveConfig(this.cfg);
+        break;
       case "icons":
         this.cfg.settings.icons = value !== "off";
         setIcons(this.cfg.settings.icons);
@@ -970,7 +989,7 @@ export class App {
   // ── pickers ─────────────────────────────────────────────────────────────
 
   modelPickerComponent(onPicked) {
-    const rows = this.visibleModels();
+    const rows = this.pickerModels();
     if (!rows.length) {
       return new Text("Models are still loading — try again in a moment, or /refresh.", 1, 1);
     }
@@ -1029,7 +1048,7 @@ export class App {
 
   openModelPicker() {
     if (this.tui.hasOverlay()) return;
-    if (!this.visibleModels().length) {
+    if (!this.pickerModels().length) {
       if (!this.models.length) {
         this.notify("Models are still loading — try again in a moment or /refresh.", "warn");
       } else {

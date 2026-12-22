@@ -29,6 +29,7 @@ export const DEFAULT_CONFIG = {
     theme: "midnight",
     showReasoning: true,
     showPaid: false,
+    hideKeyedNoKey: true,
     icons: true,
     effort: "",
     gateway: "",

@@ -81,8 +81,9 @@ Studio's `/api/v1/models` when present, so local models show what they support.
 ### Chat
 
 - Model picker `Ctrl+K` — free models by default; `Settings → Show paid models`
-  lists every catalog row. Gateways without any free flag (NVIDIA NIM, SambaNova,
-  Custom) list their full catalog.
+  lists every catalog row. Keyed providers whose key you haven't set are hidden
+  (`Settings → Hide keyed providers without a key`, on by default); turn it off to
+  also browse the bring-your-own-key catalogs (NVIDIA NIM, SambaNova, Custom).
 - Chats `Ctrl+L` — full-text search across titles and messages.
 - Sidebar `Ctrl+B` — the web-style chat list panel (New chat → chats → Settings);
   type to filter, Up/Down to move, Enter to open, Esc to close.

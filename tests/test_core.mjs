@@ -719,6 +719,10 @@ for (const k of Object.keys(process.env)) {
   app.keys.nvidia = "nv-key";
   check("App: usableModels includes a keyed gateway once its key is present", app.usableModels().length === 2);
   delete app.keys.nvidia;
+  check("App: picker hides keyed providers without a key by default", app.pickerModels().length === 1 && app.pickerModels()[0].id === "k/free");
+  app.cfg.settings.hideKeyedNoKey = false;
+  check("App: picker shows keyed providers again when hiding is off", app.pickerModels().length === 2);
+  app.cfg.settings.hideKeyedNoKey = true;
   app.cfg.settings.showPaid = true;
   check("App: showPaid=true exposes paid rows", app.visibleModels().length === 3);
   app.cfg.settings.showPaid = false;
