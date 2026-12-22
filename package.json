@@ -1,0 +1,26 @@
+{
+  "name": "freechat-tui",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "FreeChat TUI — a full terminal client for FreeChat gateways with exclusive direct providers.",
+  "bin": {
+    "freechat-tui": "bin/freechat-tui"
+  },
+  "engines": {
+    "node": ">=22.19"
+  },
+  "dependencies": {
+    "@earendil-works/pi-tui": "^1.11.0",
+    "highlight.js": "^11.13.0"
+  },
+  "scripts": {
+    "start": "node bin/freechat-tui",
+    "test": "node tests/test_core.mjs"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Mark44928/FreeChatTUI.git"
+  }
+}

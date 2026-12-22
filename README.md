@@ -1,0 +1,140 @@
+# FreeChat TUI
+
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
+**Full terminal client for FreeChat — every gateway, tools, MCP, chats, keys — plus exclusive direct providers the browser build cannot reach (NVIDIA NIM, SambaNova, any custom OpenAI-compatible endpoint). Node 24 + [pi-tui](https://github.com/earendil-works/pi-tui), no build step.**
+
+FreeChat TUI is a terminal UI that mirrors the web app's editorial look: the same
+theme tokens ported from `css/styles.css`, right-aligned user cards on the
+`--user-card` tint, think blocks with the `▏` rule and `▾` chevron, sources rows,
+turn flags for failed replies, and a streaming caret — with Nerd Font icons
+throughout (toggleable in Settings → Icons).
+
+## Install
+
+```sh
+npm install            # installs @earendil-works/pi-tui (~3.7 MB, 3 deps)
+node bin/freechat-tui  # or: make start
+```
+
+Termux needs Node 22.19+ (`pkg install nodejs`). Nothing else — no build, no
+bundle, no native modules.
+
+## Usage
+
+```sh
+freechat-tui                       start the TUI
+freechat-tui --list-gateways       show every gateway and whether it needs a key
+freechat-tui --list-models [gw]    fetch live catalogs and print free models
+freechat-tui --list-models --all   include paid models
+freechat-tui --version
+freechat-tui --help
+```
+
+### Keys
+
+Enter a key in the TUI (`Ctrl+S` → API keys, or `/key <gateway> <key>`), set it
+in the environment, or both. Keys live in
+`~/.config/freechat-tui/config.json` (mode 0600).
+
+| Env var | Gateway |
+|---|---|
+| `NVIDIA_API_KEY` | NVIDIA NIM |
+| `SAMBANOVA_API_KEY` | SambaNova |
+| `GEMINI_API_KEY` / `GOOGLE_API_KEY` | Google AI Studio |
+| `GROQ_API_KEY` | Groq |
+| `OPENROUTER_API_KEY` | OpenRouter |
+| `REQUESTY_API_KEY` | Requesty |
+| `HANZO_API_KEY` | Hanzo |
+| `AGNES_API_KEY` | Agnes |
+| `MEGANOVA_API_KEY` | MegaNova |
+| `SANDBASE_API_KEY` | SandBase |
+| `ZAI_API_KEY` | Z.ai GLM |
+| `FREECHAT_CUSTOM_KEY` | Custom endpoint |
+| `FREECHAT_GITHUB_TOKEN` | GitHub MCP |
+
+### Gateways
+
+| Gateway | Key | Notes |
+|---|---|---|
+| Kilo | none | free models, streamed reasoning |
+| AI Horde | none | volunteer GPUs |
+| **NVIDIA NIM** | yours | **exclusive** — direct `integrate.api.nvidia.com/v1`; catalog lists keyless |
+| Google AI Studio | yours | Gemini family |
+| Groq | yours | free plan |
+| OpenRouter | yours | free models list keyless |
+| Requesty | yours | free models list keyless |
+| Hanzo | yours | free plan |
+| Agnes | yours | free forever |
+| MegaNova | yours | free tags + per-user limits |
+| SandBase | yours | free catalog via the public snapshot |
+| **SambaNova** | yours | **exclusive** — direct `api.sambanova.ai/v1` |
+| BlockRun Free | none | open-weight free models |
+| Z.ai GLM | yours | GLM Flash free |
+| **Custom** | optional | **exclusive** — any OpenAI-compatible endpoint (Ollama, LM Studio, any provider) |
+
+No CORS relays anywhere: a terminal talks to the provider directly, so no key
+ever transits a public proxy. For the Custom gateway, context length and
+vision/tool capabilities are also probed from Ollama's `/api/tags` and LM
+Studio's `/api/v1/models` when present, so local models show what they support.
+
+### Chat
+
+- Model picker `Ctrl+K` — free models by default; `Settings → Show paid models`
+  lists every catalog row. Gateways without any free flag (NVIDIA NIM, SambaNova,
+  Custom) list their full catalog.
+- Chats `Ctrl+L` — full-text search across titles and messages.
+- Sidebar `Ctrl+B` — the web-style chat list panel (New chat → chats → Settings);
+  type to filter, Up/Down to move, Enter to open, Esc to close.
+- Command palette `Ctrl+P`, settings `Ctrl+S`, effort `Ctrl+E`, theme `Ctrl+T`,
+  regenerate `Ctrl+R`.
+- Streaming with reasoning blocks, tool calls, sources rows, syntax-highlighted
+  code (highlight.js — 36 common languages, auto-detect for the rest), and stop
+  via Esc.
+- Nerd Font icons throughout; `Settings → Icons` or `/icons off` swaps them for
+  plain text if your font lacks them.
+- Attachments: `/attach <path>` — images (vision models), text files, and PDFs
+  (via `pdftotext`). No attachment cap; 50 MB per file, 2 MB of text per file.
+- Generation parameters (`Settings → Generation parameters`): temperature, top
+  P/K, frequency/presence/repeat penalty, stop sequences, seed and response
+  format. Opt-in — nothing is sent unless you set it, so gateways are untouched
+  by default. The repeat penalty goes out under both the llama.cpp/Ollama
+  (`repeat_penalty`) and vLLM (`repetition_penalty`) spellings, which local
+  servers disagree on.
+- Tools: weather, web search (Exa → Tavily → Wikipedia + DuckDuckGo), page
+  fetch, air quality, currency, time, plus GitHub MCP and Wolfram MCP — all
+  discovered at runtime, never hardcoded.
+- Export `/export md|json|txt [path]`, import `/import <path>`, fork, pin,
+  rename, undo deletes (`/undo`).
+- Temporary chats (`/temp`) are never written to disk.
+
+### Themes
+
+`paper` (the web default), `midnight` (default here), `solar`, `nord`,
+`dracula`, `gruvbox`, `tokyonight`, `catppuccin-mocha`, `night-owl`,
+`rose-pine`, `oled`, `mono` — tokens copied from FreeChat's stylesheet. Light
+themes want a light terminal background.
+
+### Storage
+
+| Path | What |
+|---|---|
+| `~/.config/freechat-tui/config.json` | keys, settings, custom endpoint (0600) |
+| `~/.local/share/freechat-tui/chats.json` | saved chats (never secret ones) |
+| `~/.local/share/freechat-tui/drafts.json` | per-chat drafts |
+| `~/.cache/freechat-tui/` | models.dev index + gateway catalogs |
+
+Override with `FREECHAT_TUI_CONFIG`, `FREECHAT_TUI_DATA`, `FREECHAT_TUI_CACHE`.
+
+## Development
+
+```sh
+make check   # lint every source file + the test suite
+make test
+make lint
+```
+
+Tests: `tests/test_core.mjs` (plain node, no framework) covers the gateway
+roster and free filters, catalog mapping and the visibility policy, chat
+streaming against mocked fetches (including the post-tool stall guard and
+abort handling), tools, both MCP clients, storage, and the UI components.

@@ -1,0 +1,686 @@
+// pi-tui components for the FreeChat TUI: the transcript message view,
+// header/status lines, and the overlay dialogs (search picker, input dialog,
+// confirm dialog, multiline dialog, help).
+
+import {
+  Box,
+  Container,
+  Editor,
+  Input,
+  Markdown,
+  SelectList,
+  Text,
+  matchesKey,
+  truncateToWidth,
+  visibleWidth,
+  wrapTextWithAnsi,
+} from "@earendil-works/pi-tui";
+import { T, editorTheme, markdownTheme, selectListTheme } from "./theme.js";
+import { THEME_NAMES } from "./theme.js";
+
+function fmtTime(ts) {
+  try {
+    return new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  } catch {
+    return "";
+  }
+}
+
+export function formatThinkMs(ms) {
+  if (!ms || ms < 0) return "";
+  const s = Math.round(ms / 1000);
+  if (s < 60) return `${Math.max(1, s)}s`;
+  return `${Math.floor(s / 60)}m ${s % 60}s`;
+}
+
+// GFM task lists render as literal "- [ ]" / "- [x]" in the terminal. Swap the
+// markers for ballot-box glyphs so they read as checkboxes. Fenced code blocks
+// are left untouched (a "[ ]" inside code is code, not a task).
+export function transformTaskLists(markdown) {
+  const lines = String(markdown ?? "").split("\n");
+  let inFence = false;
+  return lines
+    .map((line) => {
+      if (/^\s*(```|~~~)/.test(line)) {
+        inFence = !inFence;
+        return line;
+      }
+      if (inFence) return line;
+      return line.replace(/^(\s*[-*+]\s+)\[([ xX])\]\s?/, (_m, pre, mark) =>
+        pre + (mark.toLowerCase() === "x" ? "☑ " : "☐ ")
+      );
+    })
+    .join("\n");
+}
+
+// First-run / empty-chat onboarding: a short, friendly orientation so a new
+// user is never dropped into a blank screen with no idea what to do.
+export class WelcomeView {
+  constructor(getModelLabel) {
+    this.getModelLabel = getModelLabel || (() => "");
+    this.cached = null;
+    this.cachedWidth = 0;
+  }
+  invalidate() {
+    this.cached = null;
+  }
+  render(width) {
+    if (this.cached && this.cachedWidth === width) return this.cached;
+    const model = this.getModelLabel();
+    const rows = [
+      T.iconGap("wordmark", T.accent) + T.bold(T.accent("FreeChat TUI")),
+      "",
+      T.ink("A free-model AI chat client in your terminal — no account, no tracking."),
+      "",
+      model ? T.muted("Your model is ready: ") + T.accent(model) : T.muted("Picking a free model…"),
+      "",
+      T.bold("Get started"),
+      T.muted("  Type a message, press Enter to send"),
+      T.muted("  Ctrl+K switch model  ·  Ctrl+P all commands  ·  /help"),
+      "",
+      T.muted('Try: "What can you do?" or "Search the web for …"'),
+    ];
+    const out = rows.map((l) => (visibleWidth(l) > width ? truncateToWidth(l, width) : l));
+    this.cached = out;
+    this.cachedWidth = width;
+    return out;
+  }
+}
+
+export class MessageView {
+  constructor(msg, opts = {}) {
+    this.msg = msg;
+    this.modelLabel = opts.modelLabel || "";
+    this.showReasoning = opts.showReasoning !== false;
+    this.md = new Markdown("", 1, 0, markdownTheme(), undefined, { transform: transformTaskLists });
+    this.lastContent = null;
+    this.cached = null;
+    this.cachedWidth = 0;
+  }
+
+  setModelLabel(label) {
+    if (label !== this.modelLabel) {
+      this.modelLabel = label;
+      this.cached = null;
+    }
+  }
+
+  setShowReasoning(on) {
+    if (on !== this.showReasoning) {
+      this.showReasoning = on;
+      this.cached = null;
+    }
+  }
+
+  refresh() {
+    this.cached = null;
+  }
+
+  invalidate() {
+    this.md.invalidate();
+    this.cached = null;
+  }
+
+  // A chip like the web's attachment pills: icon + kind + name.
+  chip(width, kind, name) {
+    const icon = kind === "image" ? "image" : kind === "text" ? "fileText" : "file";
+    const text = `  ${T.iconGap(icon, T.accent)}${T.ink(kind)} ${T.muted(name)}`;
+    return truncateToWidth(text, width);
+  }
+
+  render(width) {
+    if (this.cached && this.cachedWidth === width) return this.cached;
+    const m = this.msg;
+    const lines = [];
+    const inner = Math.max(10, width - 2);
+    const right = (s) => " ".repeat(Math.max(0, width - visibleWidth(s))) + s;
+
+    if (m.role === "user") {
+      // Web look: the user's turn is a right-aligned card on --user-card.
+      const head =
+        T.iconGap("user", T.user) +
+        T.user("You") +
+        (m.ts ? T.muted(" · " + fmtTime(m.ts)) : "");
+      lines.push(right(head));
+
+      const atts = Array.isArray(m.attachments) ? m.attachments : [];
+      const bodyLines = wrapTextWithAnsi(String(m.content || ""), Math.max(8, width - 8));
+      const widest = bodyLines.reduce((w, l) => Math.max(w, visibleWidth(l)), 0);
+      const cardW = Math.min(width - 2, Math.max(widest + 4, 12));
+      const padRight = (s) => s + " ".repeat(Math.max(0, cardW - 2 - visibleWidth(s)));
+      const pushCard = (text) => {
+        const padded = padRight(text);
+        const left = Math.max(0, width - cardW);
+        lines.push(" ".repeat(left) + T.card(padded));
+      };
+      for (const a of atts) {
+        pushCard(this.chip(cardW, a.kind, a.name).replace(/^ {2}/, "  "));
+      }
+      for (const l of bodyLines) pushCard("  " + l);
+      if (!m.content && !atts.length) pushCard("  ");
+      return this.finish(lines, width);
+    }
+
+    // ── assistant turn ──
+    const bits = [];
+    if (this.modelLabel) bits.push(this.modelLabel);
+    if (m.ts) bits.push(fmtTime(m.ts));
+    lines.push(
+      T.iconGap("robot", T.assistant) +
+        T.assistant("FreeChat") +
+        (bits.length ? T.muted(" · " + bits.join(" · ")) : "")
+    );
+
+    if (m.reasoning && this.showReasoning) {
+      const thinkLabel =
+        m.streaming && !m.content
+          ? "Thinking…"
+          : m.reasoningMs
+            ? `Thought for ${formatThinkMs(m.reasoningMs)}`
+            : "Thought";
+      const chevron = T.icon("chevron");
+      lines.push(T.inkSoft((chevron ? chevron + " " : "") + thinkLabel));
+      for (const l of wrapTextWithAnsi(String(m.reasoning).trim(), inner - 2)) {
+        lines.push(T.border("▏") + T.reasoning(l));
+      }
+      lines.push("");
+    }
+
+    if (m.content) {
+      if (this.lastContent !== m.content) {
+        this.md.setText(m.content);
+        this.lastContent = m.content;
+      }
+      const mdLines = this.md.render(width);
+      for (const l of mdLines) lines.push(l);
+      if (m.streaming) {
+        // The web's streaming caret: a blinking block after the text.
+        const caret = T.accent(T.icon("caret"));
+        const last = lines.length ? lines[lines.length - 1] : "";
+        if (last && visibleWidth(last) + visibleWidth(caret) <= width) {
+          lines[lines.length - 1] = last + caret;
+        } else {
+          lines.push(caret);
+        }
+      }
+    } else if (m.streaming) {
+      lines.push(T.muted("  " + T.iconGap("bolt", T.accent) + "generating…"));
+    }
+
+    if (Array.isArray(m.attachments) && m.attachments.length) {
+      for (const a of m.attachments) lines.push(this.chip(width, a.kind, a.name));
+    }
+
+    if (Array.isArray(m.sources) && m.sources.length) {
+      lines.push("  " + T.iconGap("link", T.muted) + T.muted("SOURCES"));
+      for (const s of m.sources) {
+        const n = T.accent(`[${s.n}]`);
+        const title = T.ink(s.title || s.url || "");
+        const url = s.url && s.title ? T.muted(" — " + s.url) : "";
+        lines.push(truncateToWidth("  " + n + " " + title + url, width));
+      }
+    }
+
+    if (m.stopped) lines.push(T.warn("  " + T.iconGap("info", T.warn) + "stopped"));
+    if (m.interrupted) lines.push(T.warn("  " + T.iconGap("info", T.warn) + "interrupted"));
+    if (m.failed) {
+      lines.push(T.err("  " + T.iconGap("err", T.err) + "Error: ") + T.err(truncateToWidth(String(m.failMsg || "Request failed."), inner)));
+      if (m.failKind === "context") {
+        lines.push(T.muted("  Context full — start a new chat or switch to a bigger-context model."));
+      }
+      lines.push(T.muted("  /retry regenerates · /del removes this turn"));
+    }
+
+    lines.push("");
+    return this.finish(lines, width);
+  }
+
+  finish(lines, width) {
+    const out = lines.map((l) => (visibleWidth(l) > width ? truncateToWidth(l, width) : l));
+    this.cached = out;
+    this.cachedWidth = width;
+    return out;
+  }
+}
+
+// One-line component whose text comes from a callback.
+export class LineView {
+  constructor(getLine) {
+    this.getLine = getLine;
+    this.cached = null;
+    this.cachedWidth = 0;
+  }
+  invalidate() {
+    this.cached = null;
+  }
+  render(width) {
+    if (this.cached && this.cachedWidth === width) return this.cached;
+    const line = truncateToWidth(String(this.getLine() || ""), width);
+    this.cached = [line];
+    this.cachedWidth = width;
+    return this.cached;
+  }
+}
+
+// ── Dialog plumbing ────────────────────────────────────────────────────────
+
+function dialogTheme() {
+  return {
+    title: (s) => T.bold(T.accent(s)),
+    hint: (s) => T.muted(s),
+  };
+}
+
+// Searchable picker: an Input filter over a SelectList. Items are recomputed
+// from the query via getItems(query), so chat full-text search and model
+// fuzzy filtering both plug in here.
+export class SearchPicker extends Container {
+  constructor(opts) {
+    super();
+    this.opts = opts;
+    this.maxVisible = opts.maxVisible || 10;
+    this.query = "";
+    this.baseTitle = opts.title || "";
+    this.input = new Input({ placeholder: opts.placeholder || "Type to filter…" });
+    this.title = new Text("", 1, 0);
+    this.hint = new Text(dialogTheme().hint(opts.hint || "↑↓ choose · Enter select · Esc cancel"), 1, 0);
+    this.list = null;
+    this._focused = false;
+    this.addChild(this.title);
+    this.addChild(this.input);
+    this._buildList();
+    this.addChild(this.hint);
+  }
+
+  get focused() {
+    return this._focused;
+  }
+  set focused(v) {
+    this._focused = !!v;
+    this.input.focused = !!v;
+  }
+
+  _buildList() {
+    if (this.list) this.removeChild(this.list);
+    const items = this.opts.getItems(this.query) || [];
+    this.title.setText(dialogTheme().title(this.baseTitle) + " " + dialogTheme().hint(`(${items.length})`));
+    this.list = new SelectList(items, this.maxVisible, selectListTheme(), this.opts.layout);
+    this.list.onSelect = (item) => this.opts.onSelect?.(item);
+    this.list.onCancel = () => this.opts.onCancel?.();
+    if (this.opts.onHighlight) this.list.onSelectionChange = (item) => this.opts.onHighlight(item);
+    // Keep the hint last: insert the list just before it.
+    const hintIdx = this.children.indexOf(this.hint);
+    if (hintIdx >= 0) {
+      this.children.splice(hintIdx, 0, this.list);
+      this.list.invalidate?.();
+    } else {
+      this.addChild(this.list);
+    }
+    this.invalidate();
+  }
+
+  handleInput(data) {
+    if (matchesKey(data, "escape")) {
+      this.opts.onCancel?.();
+      return;
+    }
+    if (
+      matchesKey(data, "up") ||
+      matchesKey(data, "down") ||
+      matchesKey(data, "pageup") ||
+      matchesKey(data, "pagedown") ||
+      matchesKey(data, "enter")
+    ) {
+      this.list.handleInput(data);
+      return;
+    }
+    this.input.handleInput(data);
+    const q = this.input.getValue();
+    if (q !== this.query) {
+      this.query = q;
+      this._buildList();
+    }
+  }
+
+  invalidate() {
+    super.invalidate();
+    this.title?.invalidate?.();
+    this.hint?.invalidate?.();
+  }
+}
+
+export class InputDialog extends Container {
+  constructor(opts) {
+    super();
+    this.opts = opts;
+    this.input = new Input({ placeholder: opts.placeholder || "" });
+    if (opts.initial) this.input.setValue(opts.initial);
+    this.input.onSubmit = (value) => opts.onSubmit?.(value);
+    this.input.onEscape = () => opts.onCancel?.();
+    this._focused = false;
+    this.addChild(new Text(dialogTheme().title(opts.title || ""), 1, 0));
+    this.addChild(this.input);
+    this.addChild(new Text(dialogTheme().hint(opts.hint || "Enter save · Esc cancel"), 1, 0));
+  }
+
+  get focused() {
+    return this._focused;
+  }
+  set focused(v) {
+    this._focused = !!v;
+    this.input.focused = !!v;
+  }
+
+  handleInput(data) {
+    if (matchesKey(data, "escape")) {
+      this.opts.onCancel?.();
+      return;
+    }
+    this.input.handleInput(data);
+  }
+}
+
+export class ConfirmDialog extends Container {
+  constructor(opts) {
+    super();
+    this.opts = opts;
+    this.addChild(new Text(dialogTheme().title(opts.title || "Confirm"), 1, 0));
+    if (opts.body) this.addChild(new Text(String(opts.body), 1, 0));
+    this.addChild(new Text(dialogTheme().hint("y / Enter confirm · n / Esc cancel"), 1, 0));
+  }
+
+  handleInput(data) {
+    if (matchesKey(data, "enter") || data === "y" || data === "Y") {
+      this.opts.onYes?.();
+    } else if (matchesKey(data, "escape") || data === "n" || data === "N") {
+      this.opts.onNo?.();
+    }
+  }
+
+  invalidate() {}
+}
+
+// Multiline dialog built on pi-tui's Editor (Shift+Enter for newlines,
+// Enter submits).
+export class EditorDialog {
+  constructor(tui, opts) {
+    this.opts = opts;
+    this.editor = new Editor(tui, editorTheme());
+    this.editor.onSubmit = (text) => opts.onSubmit?.(text);
+    if (opts.initial) this.editor.setText(opts.initial);
+    this._focused = false;
+    // Title/hint are plain components wrapped by Container in the caller.
+    this.container = new Container();
+    this.container.addChild(new Text(dialogTheme().title(opts.title || ""), 0, 0));
+    this.container.addChild(this.editor);
+    this.container.addChild(new Text(dialogTheme().hint("Enter save · Shift+Enter newline · Esc cancel"), 0, 0));
+  }
+
+  get focused() {
+    return this._focused;
+  }
+  set focused(v) {
+    this._focused = !!v;
+    this.editor.focused = !!v;
+  }
+
+  handleInput(data) {
+    if (matchesKey(data, "escape")) {
+      this.opts.onCancel?.();
+      return;
+    }
+    this.editor.handleInput(data);
+  }
+
+  render(width) {
+    return this.container.render(width);
+  }
+
+  invalidate() {
+    this.container.invalidate();
+  }
+}
+
+export class HelpDialog extends Container {
+  constructor(onClose) {
+    super();
+    this.onClose = onClose;
+    const row = (icon, key, desc) => `  ${T.iconGap(icon, T.accent)}${T.bold(key.padEnd(16))}${T.muted(desc)}`;
+    this.addChild(
+      new Text(
+        [
+          T.iconGap("wordmark", T.accent) + T.bold(T.accent("FreeChat TUI")) + T.muted(" — keys & commands"),
+          "",
+          row("terminal", "Enter", "send (Shift+Enter newline)"),
+          row("cube", "Ctrl+K", "model picker (free models by default)"),
+          row("comments", "Ctrl+L", "chats picker (full-text search)"),
+          row("comments", "Ctrl+B", "toggle the chat sidebar"),
+          row("terminal", "Ctrl+P", "command palette"),
+          row("bolt", "Ctrl+E", "reasoning effort"),
+          row("cog", "Ctrl+S", "settings (keys, icons, GitHub MCP, instructions)"),
+          row("paint", "Ctrl+T", "choose theme (live preview)"),
+          row("refresh", "Ctrl+R", "regenerate last reply"),
+          row("power", "Ctrl+C", "stop streaming, or quit when idle"),
+          row("undo", "Esc", "stop streaming"),
+          row("search", "PgUp / PgDn", "scroll transcript"),
+          "",
+          T.iconGap("branch", T.accent) + T.bold("Slash commands"),
+          T.muted("  /new /temp /chats /models /settings /key <gateway> <key>"),
+          T.muted("  /attach <path>  attach an image, text file or PDF (pdftotext)"),
+          T.muted("  /detach  /effort <level>  /export md|json|txt [path]  /import <path>"),
+          T.muted("  /fork  /rename <title>  /pin  /retry  /edit  /del  /clear  /undo"),
+          T.muted("  /reasoning  /icons on|off  /theme <name> (" + THEME_HINT() + ")  /refresh  /help  /quit"),
+        ].join("\n"),
+        1,
+        0
+      )
+    );
+  }
+
+  handleInput(data) {
+    if (matchesKey(data, "escape") || matchesKey(data, "enter")) this.onClose?.();
+  }
+
+  invalidate() {}
+}
+
+function THEME_HINT() {
+  return THEME_NAMES.join(" | ");
+}
+
+// Panel wraps a dialog in a padded, full-width background Box so the
+// overlay never lets transcript text bleed through on the sides. It forwards
+// focus, input, mouse and viewport-capture flags to the wrapped component.
+export class Panel {
+  constructor(child) {
+    this.child = child;
+    this.box = new Box(1, 1, (text) => T.panelBg(text));
+    this.box.addChild(child);
+  }
+  get focused() {
+    return !!this.child.focused;
+  }
+  set focused(v) {
+    this.child.focused = !!v;
+  }
+  get capturesViewportInput() {
+    return !!this.child.capturesViewportInput;
+  }
+  render(width) {
+    return this.box.render(width);
+  }
+  handleInput(data) {
+    this.child.handleInput?.(data);
+  }
+  handleMouse(event) {
+    return this.box.handleMouse?.(event);
+  }
+  invalidate() {
+    this.box.invalidate();
+  }
+}
+
+// Persistent left sidebar mirroring the web app's chat list: a "New chat" row,
+// the saved chats (pinned first, then recent), and a "Settings" row. Typing
+// filters by title/message (via matchFn); Up/Down move, Enter activates,
+// Esc closes. The App owns the data and decides what each row does.
+export class ChatSidebar {
+  constructor(opts = {}) {
+    this.opts = opts;
+    this.items = [];
+    this.matchFn = opts.matchFn || (() => true);
+    this.hasDraft = opts.hasDraft || (() => false);
+    this.query = "";
+    this.index = 0;
+    this.height = 24;
+    this._focused = false;
+    this.cached = null;
+    this.cachedWidth = 0;
+    this.cachedHeight = 0;
+  }
+
+  setItems(items) {
+    const list = Array.isArray(items) ? items : [];
+    const sig =
+      list
+        .map((c) => `${c.id}:${c.updated || 0}:${c.pinned ? 1 : 0}:${this.hasDraft(c.id) ? 1 : 0}`)
+        .join("|") + "|" + this.query;
+    if (sig === this._sig) return;
+    this._sig = sig;
+    this.items = list;
+    this.clamp();
+    this.cached = null;
+  }
+  setHeight(h) {
+    const n = Math.max(3, h | 0);
+    if (n !== this.height) {
+      this.height = n;
+      this.cached = null;
+    }
+  }
+  setQuery(q) {
+    this.query = String(q || "");
+    this.index = 0;
+    this.cached = null;
+  }
+  get focused() {
+    return this._focused;
+  }
+  set focused(v) {
+    this._focused = !!v;
+    this.cached = null;
+  }
+  get capturesViewportInput() {
+    return this._focused;
+  }
+  invalidate() {
+    this.cached = null;
+  }
+
+  visible() {
+    const q = this.query.trim().toLowerCase();
+    let list = this.items;
+    if (q) list = list.filter((c) => this.matchFn(c, q));
+    return [...list].sort(
+      (a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || (b.updated || 0) - (a.updated || 0)
+    );
+  }
+  rows() {
+    return [{ type: "new" }, ...this.visible().map((c) => ({ type: "chat", c })), { type: "settings" }];
+  }
+  clamp() {
+    const n = this.rows().length;
+    this.index = Math.max(0, Math.min(this.index, n - 1));
+  }
+  listRows() {
+    return Math.max(1, this.height - 4);
+  }
+
+  activate(row) {
+    if (!row) return;
+    if (row.type === "new") this.opts.onNew?.();
+    else if (row.type === "settings") this.opts.onSettings?.();
+    else if (row.type === "chat") this.opts.onOpen?.(row.c.id);
+  }
+
+  handleInput(data) {
+    const rows = this.rows();
+    if (matchesKey(data, "up")) {
+      this.index = (this.index - 1 + rows.length) % rows.length;
+      this.cached = null;
+    } else if (matchesKey(data, "down")) {
+      this.index = (this.index + 1) % rows.length;
+      this.cached = null;
+    } else if (matchesKey(data, "pageup")) {
+      this.index = Math.max(0, this.index - this.listRows());
+      this.cached = null;
+    } else if (matchesKey(data, "pagedown")) {
+      this.index = Math.min(rows.length - 1, this.index + this.listRows());
+      this.cached = null;
+    } else if (matchesKey(data, "enter")) {
+      this.activate(rows[this.index]);
+    } else if (matchesKey(data, "escape")) {
+      this.opts.onClose?.();
+    } else if (matchesKey(data, "backspace") || data === "\x7f" || data === "\b") {
+      this.setQuery(this.query.slice(0, -1));
+    } else if (data && data.length === 1 && data >= " " && data !== "\x7f") {
+      this.setQuery(this.query + data);
+    }
+  }
+
+  rowText(row, selected, width) {
+    const pad = selected ? T.accent("› ") : "  ";
+    if (row.type === "new") {
+      const t = T.iconGap("plus", selected ? T.accent : T.muted) + "New chat";
+      return pad + (selected ? T.accent(t) : T.ink(t));
+    }
+    if (row.type === "settings") {
+      const t = T.iconGap("cog", selected ? T.accent : T.muted) + "Settings ›";
+      return pad + (selected ? T.accent(t) : T.muted(t));
+    }
+    const c = row.c;
+    let title = (c.pinned ? T.iconGap("star", T.warn) : "") + (c.title || "Chat");
+    if (this.hasDraft(c.id)) {
+      const pen = T.iconOf("pencil", T.muted);
+      if (pen) title += " " + pen;
+    }
+    const t = truncateToWidth(title, Math.max(4, width - 2));
+    return pad + (selected ? T.accent(t) : T.ink(t));
+  }
+
+  // One sidebar line: content on the theme's panel background, a hairline
+  // border on the right so the panel reads as separate from the transcript.
+  side(s, width) {
+    const body = truncateToWidth(s, Math.max(1, width - 1));
+    const padded = body + " ".repeat(Math.max(0, width - 1 - visibleWidth(body)));
+    return T.panelBg(padded) + T.border("│");
+  }
+
+  render(width) {
+    if (this.cached && this.cachedWidth === width && this.cachedHeight === this.height) return this.cached;
+    const rows = this.rows();
+    const listRows = this.listRows();
+    let start = 0;
+    if (this.index >= listRows) {
+      start = Math.min(this.index - listRows + 1, Math.max(0, rows.length - listRows));
+    }
+    const win = rows.slice(start, start + listRows);
+    const lines = [];
+    lines.push(this.side(T.iconGap("wordmark", T.accent) + T.accent("FreeChat"), width));
+    const q = this.query;
+    lines.push(this.side(T.muted(" Search: ") + (q ? T.accent(q) : T.muted("…")), width));
+    lines.push(this.side(T.border("─".repeat(Math.max(0, width - 1))), width));
+    for (let i = 0; i < win.length; i++) {
+      const idx = start + i;
+      lines.push(this.side(this.rowText(win[i], idx === this.index, width - 1), width));
+    }
+    while (lines.length < this.height) lines.push(this.side("", width));
+    const out = lines
+      .slice(0, this.height)
+      .map((l) => (visibleWidth(l) > width ? truncateToWidth(l, width) : l));
+    this.cached = out;
+    this.cachedWidth = width;
+    this.cachedHeight = this.height;
+    return out;
+  }
+}
