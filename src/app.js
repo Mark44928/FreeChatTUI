@@ -1328,6 +1328,7 @@ export class App {
     } catch {
       /* ignore */
     }
+    const saved = this.chats.filter((c) => !c.secret).length;
     try {
       // preserveScreen restores the pre-TUI screen instead of re-printing the
       // last frame (header/status bar) into the scrollback on exit.
@@ -1335,6 +1336,9 @@ export class App {
     } catch {
       /* ignore */
     }
+    // A short farewell on the restored screen, like the AI CLIs.
+    const chats = saved ? `${saved} chat${saved === 1 ? "" : "s"} saved` : "no chats to save";
+    process.stdout.write(`\nGoodbye!  ${chats} — reopen and press Ctrl+L to continue.\n`);
     process.exit(0);
   }
 
