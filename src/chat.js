@@ -581,6 +581,11 @@ export async function streamChat(opts) {
         if (emptyStage === 3) useTools = false;
         continue;
       }
+      // A silent final round after a tool ran: show what the tool found
+      // instead of erroring (and failing over to another model).
+      if (lastToolResult.trim()) {
+        return { text: lastToolResult, model: data.model || model, reasoning, reasoningMs: reasoningMs(reasoningStartedAt, reasoningEndedAt), sources: toolSources };
+      }
       throw new ChatError("This model returned an empty reply. Tap Retry, or pick another model.", {
         kind: "empty",
       });
@@ -747,6 +752,11 @@ export async function streamChat(opts) {
         useTools = false;
       }
       continue;
+    }
+    // A silent final round after a tool ran: show what the tool found
+    // instead of erroring (and failing over to another model).
+    if (lastToolResult.trim()) {
+      return { text: lastToolResult, model: answeredModel, reasoning, reasoningMs: reasoningMs(reasoningStartedAt, reasoningEndedAt), sources: toolSources };
     }
     throw new ChatError(
       "This model returned an empty reply (it spent the thinking budget without answering). Tap Retry, or pick another model.",

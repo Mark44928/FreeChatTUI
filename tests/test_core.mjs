@@ -307,13 +307,9 @@ async function runChat(rounds, extra = {}) {
   check("tool loop: post-tool stall nudged once", messages.filter((m) => m.role === "user" && m.content === chatApi.POST_TOOL_NUDGE).length === 1);
 }
 {
-  let err = null;
-  try {
-    await runChat([toolRound("get_time", { zone: "UTC" }), emptyRound, emptyRound]);
-  } catch (e) {
-    err = e;
-  }
-  check("stall after tool ends in an honest empty-reply error", !!err && err instanceof chatApi.ChatError && /empty reply/i.test(err.message) && !/Time in/.test(err.message));
+  const { result, messages } = await runChat([toolRound("get_time", { zone: "UTC" }), emptyRound, emptyRound]);
+  check("stall after tool falls back to the tool summary, not an error", /Time in UTC/.test(result.text) && !/empty reply/i.test(result.text));
+  check("fallback keeps the tool message on the wire", messages.some((m) => m.role === "tool" && /9:00 PM/.test(m.content)));
 }
 {
   let err = null;
