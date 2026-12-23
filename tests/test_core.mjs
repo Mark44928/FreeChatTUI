@@ -678,14 +678,14 @@ function linesFit(lines, width) {
   const w = new WelcomeView({ getModelLabel: () => "kilo/free-model", fresh: true });
   const lines = w.render(60);
   const text = lines.join("\n");
-  check("WelcomeView shows the figlet banner + onboarding + the resolved model", text.includes("|  ___|") && text.includes("A free-model AI chat client") && text.includes("kilo/free-model") && lines.every((l) => visibleWidth(l) <= 60));
+  check("WelcomeView shows the figlet banner + onboarding + the resolved model", text.includes("| __| _ ___ ___") && text.includes("A free-model AI chat client") && text.includes("kilo/free-model") && lines.every((l) => visibleWidth(l) <= 60));
   const narrow = new WelcomeView({ getModelLabel: () => "m", fresh: true }).render(30).join("\n");
   check("WelcomeView falls back to a text title on a narrow screen", narrow.includes("FreeChat TUI"));
   const empty = new WelcomeView({ getModelLabel: () => "", fresh: true });
   check("WelcomeView handles a not-yet-resolved model", empty.render(60).join("\n").includes("Picking a free model"));
   const s = new WelcomeView({ getModelLabel: () => "m", fresh: false, getSuggestions: () => [{ label: "Weather in Manila?", prompt: "x", cat: "weather" }] });
   const st = s.render(60).join("\n");
-  check("WelcomeView lists starter prompts, compact when not fresh", st.includes("Weather in Manila?") && st.includes("Starter prompts") && !st.includes("|  ___|"));
+  check("WelcomeView lists starter prompts, compact when not fresh", st.includes("Weather in Manila?") && st.includes("Starter prompts") && !st.includes("| __| _ ___ ___"));
 }
 }
 {

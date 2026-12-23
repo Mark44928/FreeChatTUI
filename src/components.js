@@ -55,15 +55,14 @@ export function transformTaskLists(markdown) {
 
 // Empty-chat onboarding: a friendly orientation plus a few rolled starter
 // prompts, so a new (or reopened blank) chat is never an empty void.
-// Big figlet wordmark shown on the first-run welcome (figlet -w 100 FreeChat).
+// Big figlet wordmark shown on the first-run welcome (figlet -f small FreeChat).
 // Rendered only when the terminal is wide enough; narrower screens get the
 // text title instead.
 export const BANNER = [
-  " _____               ____ _           _",
-  "|  ___| __ ___  ___ / ___| |__   __ _| |_",
-  "| |_ | '__/ _ \\/ _ \\ |   | '_ \\ / _` | __|",
-  "|  _|| | |  __/  __/ |___| | | | (_| | |_",
-  "|_|  |_|  \\___|\\___|\\____|_| |_|\\__,_|\\__|",
+  " ___             ___ _         _",
+  "| __| _ ___ ___ / __| |_  __ _| |_",
+  "| _| '_/ -_) -_) (__| ' \\/ _` |  _|",
+  "|_||_| \\___\\___|\\___|_||_\\__,_|\\__|",
 ];
 const BANNER_WIDTH = Math.max(...BANNER.map((l) => l.length));
 
