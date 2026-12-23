@@ -169,6 +169,9 @@ export class App {
     // stays empty (mirrors the web's per-chat suggestion set).
     this.suggestionChatId = null;
     this.suggestions = [];
+    // Session stats, shown in the exit summary (Codex/Gemini style).
+    this.sessionStart = Date.now();
+    this.sessionTurns = 0;
     // Match web FreeChat: open on a blank composer, never restore the last
     // chat. Reuse an empty chat that survived a previous session; otherwise a
     // fresh one is created just below.
@@ -1339,7 +1342,9 @@ export class App {
     }
     // A short farewell on the restored screen, like the AI CLIs.
     const chats = saved ? `${saved} chat${saved === 1 ? "" : "s"} saved` : "no chats to save";
-    process.stdout.write(`\nGoodbye!  ${chats} — reopen and press Ctrl+L to continue.\n`);
+    const mins = Math.max(1, Math.round((Date.now() - this.sessionStart) / 60000));
+    const session = this.sessionTurns ? `${this.sessionTurns} message${this.sessionTurns === 1 ? "" : "s"} in ${mins}m` : `${mins}m`;
+    process.stdout.write(`\nGoodbye!  ${session} · ${chats} — reopen and press Ctrl+L to continue.\n`);
     process.exit(0);
   }
 
@@ -2074,6 +2079,7 @@ export class App {
       })),
       ts: Date.now(),
     });
+    this.sessionTurns += 1;
     chat.model = this.model;
     chat.updated = Date.now();
     this.pendingFiles = [];
