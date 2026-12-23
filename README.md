@@ -173,3 +173,14 @@ Tests: `tests/test_core.mjs` (plain node, no framework) covers the gateway
 roster and free filters, catalog mapping and the visibility policy, chat
 streaming against mocked fetches (including the post-tool stall guard and
 abort handling), tools, both MCP clients, storage, and the UI components.
+
+## Related Mark44928 projects
+
+- [FreeChat](https://github.com/Mark44928/FreeChat) — the web version this mirrors
+- [Plusafetch](https://github.com/Mark44928/Plusafetch) — fast C++23 system fetch
+- [Weatui](https://github.com/Mark44928/Weatui) — Open-Meteo weather TUI
+- [SnakTUI](https://github.com/Mark44928/SnakTUI) — neon terminal Snake
+- [Greenit](https://github.com/Mark44928/Greenit) · [Bluney](https://github.com/Mark44928/Bluney) · [Yellen](https://github.com/Mark44928/Yellen) — theme families
+- Full hub: [Mark44928](https://mark44928.github.io/Mark44928/)
+
+<img width="100%" src="https://api.star-history.com/svg?repos=Mark44928/FreeChatTUI&type=Date" alt="Star history" />
