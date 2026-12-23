@@ -52,9 +52,8 @@ Run: `node bin/freechat-tui` (or `make start`). Gate: `make check`.
 The vendored files (`core.js`, `chat.js`, `mcp.js`, `github-mcp.js`,
 `wolfram-mcp.js`) came from FreeChat `js/`. They are copies on purpose: the TUI
 runs them under Node without a browser, and the two projects diverge (direct
-gateways, no attachment cap, and `chat.js` returns a tool's summary when the
-model goes silent after a tool call instead of throwing an empty-reply error
-and failing over). When a web fix matters here, port it deliberately.
+gateways, no attachment cap, and TUI-only generation parameters in `chat.js`).
+When a web fix matters here, port it deliberately.
 
 ## Gotchas
 
