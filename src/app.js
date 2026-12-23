@@ -53,6 +53,13 @@ const FAILOVER_KINDS = new Set([
 ]);
 const MAX_FILE = 50 * 1024 * 1024;
 const MAX_TEXT = 2 * 1024 * 1024;
+// "FreeChatTUI" in figlet's small font, shown in the exit farewell.
+const EXIT_ART = [
+  " ___             ___ _         _  _____ _   _ ___",
+  "| __| _ ___ ___ / __| |_  __ _| ||_   _| | | |_ _|",
+  "| _| '_/ -_) -_) (__| ' \\/ _` |  _|| | | |_| || |",
+  "|_||_| \\___\\___|\\___|_||_\\__,_|\\__||_|  \\___/|___|",
+];
 const IMAGE_EXT = new Set([".png", ".jpg", ".jpeg", ".gif", ".webp"]);
 const IMAGE_MIME = {
   ".png": "image/png",
@@ -1344,7 +1351,8 @@ export class App {
     const chats = saved ? `${saved} chat${saved === 1 ? "" : "s"} saved` : "no chats to save";
     const mins = Math.max(1, Math.round((Date.now() - this.sessionStart) / 60000));
     const session = this.sessionTurns ? `${this.sessionTurns} message${this.sessionTurns === 1 ? "" : "s"} in ${mins}m` : `${mins}m`;
-    process.stdout.write(`\nGoodbye!  ${session} · ${chats} — reopen and press Ctrl+L to continue.\n`);
+    const art = EXIT_ART.map((l) => T.accent(l)).join("\n");
+    process.stdout.write(`\n${art}\n\nGoodbye!  ${session} · ${chats} — reopen and press Ctrl+L to continue.\n`);
     process.exit(0);
   }
 
