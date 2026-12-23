@@ -125,9 +125,10 @@ Studio's `/api/v1/models` when present, so local models show what they support.
 ### Themes
 
 `paper` (the web default), `midnight` (default here), `solar`, `nord`,
-`dracula`, `gruvbox`, `tokyonight`, `catppuccin-mocha`, `night-owl`,
-`rose-pine`, `oled`, `mono` — tokens copied from FreeChat's stylesheet. Light
-themes want a light terminal background.
+`dracula`, `gruvbox`, `gruvbox-light`, `tokyonight`, `catppuccin-mocha`,
+`catppuccin-latte`, `night-owl`, `rose-pine`, `ayu-dark`, `material-dark`,
+`oled`, `mono` — tokens copied from FreeChat's stylesheet. Light themes want a
+light terminal background.
 
 ### Storage
 

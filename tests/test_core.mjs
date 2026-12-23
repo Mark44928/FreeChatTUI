@@ -22,6 +22,7 @@ import { extractMcpMessage, extractToolText } from "../src/mcp.js";
 import { fmtK, exportChatJson, App } from "../src/app.js";
 import { MessageView, LineView, SearchPicker, Panel, HelpDialog, ChatSidebar, transformTaskLists, WelcomeView } from "../src/components.js";
 import { highlightLines } from "../src/highlight.js";
+import { THEME_NAMES } from "../src/theme.js";
 import { visibleWidth } from "@earendil-works/pi-tui";
 
 let passed = 0;
@@ -791,6 +792,15 @@ for (const k of Object.keys(process.env)) {
   check("App: clearAllChats removes every saved chat", app.chats.every((c) => c.secret));
   check("App: clearAllChats keeps the secret chat", !!secretKeep && app.chats.includes(secretKeep));
   check("App: clearAllChats leaves an active chat", !!app.currentChat(false));
+}
+
+// ── 9b. themes ────────────────────────────────────────────────────────────
+
+{
+  check(
+    "themes: 16 palettes including the ported web themes",
+    THEME_NAMES.length === 16 && ["gruvbox-light", "catppuccin-latte", "ayu-dark", "material-dark"].every((n) => THEME_NAMES.includes(n))
+  );
 }
 
 // ── 10. syntax highlighter ────────────────────────────────────────────────

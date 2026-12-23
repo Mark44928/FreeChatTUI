@@ -70,6 +70,26 @@ const PALETTES = {
     ink: "#eaeaea", inkSoft: "#cfcfcf", muted: "#969696", accent: "#e8e8e8",
     ok: "#e8e8e8", warn: "#e8e8e8", err: "#e8e8e8", userCard: "#242424",
   },
+  "gruvbox-light": {
+    paper: "#fbf1c7", surface: "#ebdbb2", line: "#d5c4a1", lineStrong: "#bdae93",
+    ink: "#282828", inkSoft: "#3c3836", muted: "#7c6f64", accent: "#b57614",
+    ok: "#3f7a4e", warn: "#a86f12", err: "#b3261e", userCard: "#ebdbb2",
+  },
+  "catppuccin-latte": {
+    paper: "#eff1f5", surface: "#ffffff", line: "#bcc0cc", lineStrong: "#acb0be",
+    ink: "#4c4f69", inkSoft: "#5c5f77", muted: "#8c8fa1", accent: "#1e66f5",
+    ok: "#40a02b", warn: "#df8e1d", err: "#d20f39", userCard: "#e6e9ef",
+  },
+  "ayu-dark": {
+    paper: "#10141c", surface: "#1f2430", line: "#2d333d", lineStrong: "#3d4552",
+    ink: "#bfbdb6", inkSoft: "#cccac2", muted: "#8a9199", accent: "#e6b450",
+    ok: "#aad94c", warn: "#e6b450", err: "#f07178", userCard: "#1f2430",
+  },
+  "material-dark": {
+    paper: "#1c1b1f", surface: "#211f26", line: "#49454f", lineStrong: "#938f99",
+    ink: "#e6e0e9", inkSoft: "#cac4d0", muted: "#938f99", accent: "#d0bcff",
+    ok: "#a5d6a7", warn: "#ffd18c", err: "#ffb4ab", userCard: "#4a4458",
+  },
 };
 
 export const THEME_NAMES = Object.keys(PALETTES);
@@ -90,6 +110,10 @@ const SYN = {
   "rose-pine": { com: "#6e6a86", kw: "#c4a7e7", str: "#9ccfd8", num: "#f6c177", fn: "#ebbcba" },
   oled: { com: "#8a8a8a", kw: "#22d3ee", str: "#6ee7b7", num: "#fcd34d", fn: "#67e8f9" },
   mono: { com: "#969696", kw: "#eaeaea", str: "#eaeaea", num: "#eaeaea", fn: "#eaeaea" },
+  "gruvbox-light": { com: "#928374", kw: "#9d0006", str: "#79740e", num: "#b57614", fn: "#076678" },
+  "catppuccin-latte": { com: "#9ca0b0", kw: "#8839ef", str: "#40a02b", num: "#fe640b", fn: "#1e66f5" },
+  "ayu-dark": { com: "#626a73", kw: "#ff8f40", str: "#aad94c", num: "#d2a6ff", fn: "#ffb454" },
+  "material-dark": { com: "#938f99", kw: "#d0bcff", str: "#9bd7a8", num: "#ffd18c", fn: "#82d3e0" },
 };
 
 // Fenced-code-block surface, per theme — a tint set slightly apart from the
@@ -107,6 +131,10 @@ const CODEBG = {
   "rose-pine": "#1f1d2e",
   oled: "#0c0c0c",
   mono: "#161616",
+  "gruvbox-light": "#f2e5bc",
+  "catppuccin-latte": "#e6e9ef",
+  "ayu-dark": "#1a1f29",
+  "material-dark": "#211f26",
 };
 
 export const T = {};
