@@ -88,8 +88,8 @@ Studio's `/api/v1/models` when present, so local models show what they support.
 - Sidebar `Ctrl+B` — the web-style chat list panel (New chat → chats → Settings);
   type to filter, Up/Down to move, Enter to open, Esc to close.
 - Starter prompts `Ctrl+O` (also `/ideas`) — a searchable pool of ~110 ready-made
-  questions; empty chats also list a few rolled ones. Picking one fills the
-  composer so you can edit before sending.
+  questions; empty chats also list a few rolled ones. Picking one sends it right
+  away, like the big chat apps.
 - Command palette `Ctrl+P`, settings `Ctrl+S`, effort `Ctrl+E`, theme `Ctrl+T`,
   regenerate `Ctrl+R`.
 - Streaming with reasoning blocks, tool calls, sources rows, syntax-highlighted

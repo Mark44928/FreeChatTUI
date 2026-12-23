@@ -1170,7 +1170,7 @@ export class App {
         if (!s) return;
         this.editor.setText(s.prompt);
         this.tui.setFocus(this.editor);
-        this.notify("Prompt loaded — press Enter to send.", "info", 2000);
+        this.send(s.prompt).catch(() => {});
       },
       onCancel: () => this.closeOverlay(),
     });
