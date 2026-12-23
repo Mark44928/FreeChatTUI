@@ -10,6 +10,31 @@ theme tokens ported from `css/styles.css`, right-aligned user cards on the
 turn flags for failed replies, and a streaming caret — with Nerd Font icons
 throughout (toggleable in Settings → Icons).
 
+## Demo
+
+```text
+FreeChat TUI · New chat · ● google/models/gemini-flash-latest · 1M
+ ___             ___ _         _
+| __| _ ___ ___ / __| |_  __ _| |_
+| _| '_/ -_) -_) (__| ' \/ _` |  _|
+|_||_| \___\___|\___|_||_\__,_|\__|
+A free-model AI chat client in your terminal — no account, no tracking.
+Your model is ready: google/models/gemini-flash-latest
+Get started
+  Type a message, press Enter to send
+  Ctrl+K model  ·  Ctrl+P commands  ·  Ctrl+O ideas  ·  /help
+Starter prompts   Ctrl+O to pick one, or just type
+  · Weekly meal prep list
+  · Rent vs buy, quick math
+  · Tweet this in 240 chars
+  · Black holes for a 7-year-old
+  · Sports scores right now?
+  · UV index in Manila?
+────────────────────────────────────────────────────────────────────────────────────────────
+────────────────────────────────────────────────────────────────────────────────────────────
+░░░░░░░░░░░░ ~0 / 1M · Ctrl+P commands · Ctrl+K models · Ctrl+B chats · /help
+```
+
 ## Install
 
 ```sh
