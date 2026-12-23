@@ -678,12 +678,14 @@ function linesFit(lines, width) {
   const w = new WelcomeView({ getModelLabel: () => "kilo/free-model", fresh: true });
   const lines = w.render(60);
   const text = lines.join("\n");
-  check("WelcomeView shows onboarding + the resolved model", text.includes("FreeChat TUI") && text.includes("Get started") && text.includes("kilo/free-model") && lines.every((l) => visibleWidth(l) <= 60));
+  check("WelcomeView shows the figlet banner + onboarding + the resolved model", text.includes("|  ___|") && text.includes("A free-model AI chat client") && text.includes("kilo/free-model") && lines.every((l) => visibleWidth(l) <= 60));
+  const narrow = new WelcomeView({ getModelLabel: () => "m", fresh: true }).render(30).join("\n");
+  check("WelcomeView falls back to a text title on a narrow screen", narrow.includes("FreeChat TUI"));
   const empty = new WelcomeView({ getModelLabel: () => "", fresh: true });
   check("WelcomeView handles a not-yet-resolved model", empty.render(60).join("\n").includes("Picking a free model"));
   const s = new WelcomeView({ getModelLabel: () => "m", fresh: false, getSuggestions: () => [{ label: "Weather in Manila?", prompt: "x", cat: "weather" }] });
   const st = s.render(60).join("\n");
-  check("WelcomeView lists starter prompts, compact when not fresh", st.includes("Weather in Manila?") && st.includes("Starter prompts") && !st.includes("FreeChat TUI"));
+  check("WelcomeView lists starter prompts, compact when not fresh", st.includes("Weather in Manila?") && st.includes("Starter prompts") && !st.includes("|  ___|"));
 }
 }
 {
@@ -782,6 +784,13 @@ for (const k of Object.keys(process.env)) {
   app.saveChats();
   const onDisk = store.loadChats();
   check("App: saved chats never include temporary chats", onDisk.chats.every((c) => !c.secret));
+
+  // clear all saved chats: saved chats go, secret chats stay
+  const secretKeep = app.chats.find((c) => c.secret);
+  app.clearAllChats();
+  check("App: clearAllChats removes every saved chat", app.chats.every((c) => c.secret));
+  check("App: clearAllChats keeps the secret chat", !!secretKeep && app.chats.includes(secretKeep));
+  check("App: clearAllChats leaves an active chat", !!app.currentChat(false));
 }
 
 // ── 10. syntax highlighter ────────────────────────────────────────────────

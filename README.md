@@ -92,6 +92,8 @@ Studio's `/api/v1/models` when present, so local models show what they support.
   away, like the big chat apps.
 - Command palette `Ctrl+P`, settings `Ctrl+S`, effort `Ctrl+E`, theme `Ctrl+T`,
   regenerate `Ctrl+R`.
+- Clear all saved chats `/clearall` (or the palette) — asks first, then deletes
+  every saved chat; temporary (secret) chats are kept.
 - Streaming with reasoning blocks, tool calls, sources rows, syntax-highlighted
   code (highlight.js — 36 common languages, auto-detect for the rest), and stop
   via Esc.

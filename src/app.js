@@ -1229,6 +1229,7 @@ export class App {
       ["star", "Pin / unpin chat", "Pinned chats sort first", () => this.togglePin()],
       ["copy", "Duplicate chat", "Fork a copy of this chat", () => this.forkChat()],
       ["trash", "Delete chat…", "Remove this chat (undo from the palette)", () => this.confirmDeleteChat()],
+      ["trash", "Clear all saved chats…", "Delete every saved chat (secret chats stay)", () => this.confirmClearAllChats()],
       ["download", "Export chat as Markdown", "Write a .md file", () => this.exportChat("md")],
       ["download", "Export chat as JSON", "Write a .json file", () => this.exportChat("json")],
       ["download", "Export chat as text", "Write a .txt file", () => this.exportChat("txt")],
@@ -1479,6 +1480,47 @@ export class App {
     this.editor.setText(this.drafts[this.activeId] || "");
     this.refreshAll();
     this.notify(`Deleted "${chat.title}". Undo from the palette.`, "warn", 5000);
+  }
+
+  confirmClearAllChats() {
+    const saved = this.chats.filter((c) => !c.secret);
+    if (!saved.length) {
+      this.notify("No saved chats to clear.", "info", 2000);
+      return;
+    }
+    const dlg = new ConfirmDialog({
+      title: "Clear all saved chats?",
+      body: `${saved.length} saved chat${saved.length === 1 ? "" : "s"} will be permanently deleted. Secret chats in this session stay. This cannot be undone.`,
+      onYes: () => {
+        this.closeOverlay();
+        this.clearAllChats();
+      },
+      onNo: () => this.closeOverlay(),
+    });
+    this.showOverlay(dlg);
+  }
+
+  clearAllChats() {
+    const kept = this.chats.filter((c) => c.secret);
+    this.chats = kept;
+    // Drafts of the deleted chats go with them; secret chats keep theirs.
+    for (const id of Object.keys(this.drafts)) {
+      if (!kept.some((c) => c.id === id)) delete this.drafts[id];
+    }
+    this.deletedChat = null;
+    this.lastDeleted = null;
+    if (kept.length) {
+      this.activeId = kept[0].id;
+    } else {
+      this.activeId = "";
+      this.ensureChat();
+    }
+    this.saveChats();
+    this.flushDrafts();
+    this.rebuildTranscript();
+    this.editor.setText(this.drafts[this.activeId] || "");
+    this.refreshAll();
+    this.notify("All saved chats cleared. Secret chats untouched.", "info", 3000);
   }
 
   undoDeleteChat() {
@@ -1736,6 +1778,10 @@ export class App {
         return true;
       case "undo":
         this.undoCommand();
+        return true;
+      case "clearall":
+      case "wipe":
+        this.confirmClearAllChats();
         return true;
       case "clear": {
         const chat = this.currentChat(false);

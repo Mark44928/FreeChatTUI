@@ -55,6 +55,18 @@ export function transformTaskLists(markdown) {
 
 // Empty-chat onboarding: a friendly orientation plus a few rolled starter
 // prompts, so a new (or reopened blank) chat is never an empty void.
+// Big figlet wordmark shown on the first-run welcome (figlet -w 100 FreeChat).
+// Rendered only when the terminal is wide enough; narrower screens get the
+// text title instead.
+export const BANNER = [
+  " _____               ____ _           _",
+  "|  ___| __ ___  ___ / ___| |__   __ _| |_",
+  "| |_ | '__/ _ \\/ _ \\ |   | '_ \\ / _` | __|",
+  "|  _|| | |  __/  __/ |___| | | | (_| | |_",
+  "|_|  |_|  \\___|\\___|\\____|_| |_|\\__,_|\\__|",
+];
+const BANNER_WIDTH = Math.max(...BANNER.map((l) => l.length));
+
 export class WelcomeView {
   constructor(opts = {}) {
     this.getModelLabel = opts.getModelLabel || (() => "");
@@ -72,7 +84,11 @@ export class WelcomeView {
     const sugs = this.getSuggestions() || [];
     const rows = [];
     if (this.fresh) {
-      rows.push(T.iconGap("wordmark", T.accent) + T.bold(T.accent("FreeChat TUI")));
+      if (width >= BANNER_WIDTH) {
+        for (const line of BANNER) rows.push(T.accent(line));
+      } else {
+        rows.push(T.iconGap("wordmark", T.accent) + T.bold(T.accent("FreeChat TUI")));
+      }
       rows.push("");
       rows.push(T.ink("A free-model AI chat client in your terminal — no account, no tracking."));
       rows.push("");
@@ -477,6 +493,7 @@ export class HelpDialog extends Container {
           T.muted("  /ideas  pick a starter prompt  ·  /attach <path>  attach a file"),
           T.muted("  /detach  /effort <level>  /export md|json|txt [path]  /import <path>"),
           T.muted("  /fork  /rename <title>  /pin  /retry  /edit  /del  /clear  /undo"),
+          T.muted("  /clearall  delete every saved chat (secret chats stay)"),
           T.muted("  /reasoning  /icons on|off  /theme <name> (" + THEME_HINT() + ")  /refresh  /help  /quit"),
         ].join("\n"),
         1,
