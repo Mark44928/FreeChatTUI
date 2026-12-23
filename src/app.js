@@ -667,9 +667,9 @@ export class App {
       {
         id: "maxTokens",
         label: `${T.iconGap("db", T.accent)}Max output tokens`,
-        currentValue: String(this.cfg.settings.maxTokens),
-        values: ["2048", "4096", "8192", "16384", "32768"],
-        description: "max_tokens per request (Gemini models use their native cap).",
+        currentValue: this.cfg.settings.maxTokens > 0 ? String(this.cfg.settings.maxTokens) : "auto",
+        values: ["auto", "4096", "8192", "16384", "32768"],
+        description: "Auto sends the model's own limit (no cap when unknown). Gemini always gets its native cap.",
       },
       {
         id: "generation",
@@ -969,7 +969,7 @@ export class App {
         this.invalidateAll();
         break;
       case "maxTokens":
-        this.cfg.settings.maxTokens = Number(value) || 2048;
+        this.cfg.settings.maxTokens = value === "auto" ? 0 : Number(value) || 0;
         store.saveConfig(this.cfg);
         break;
       case "githubReadonly":

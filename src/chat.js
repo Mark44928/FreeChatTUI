@@ -314,7 +314,7 @@ export async function streamChat(opts) {
     onTool,
     modelMeta = null,
     apiKey = "",
-    maxTokens = 2048,
+    maxTokens = 0,
     generation = null,
   } = opts;
 
@@ -342,15 +342,17 @@ export async function streamChat(opts) {
   // tool loop: up to 4 tool rounds plus ladder retries (bounded by stages)
   for (let round = 0; round < 8; round++) {
     const isGem = core.isGeminiModelId ? core.isGeminiModelId(model) : /(^|\/)gemini(-|$|[@:\s])/i.test(String(model || ""));
-    const nativeCap = (modelMeta && modelMeta.maxOut) || 65536;
+    const nativeCap = (modelMeta && modelMeta.maxOut) || 0;
+    // Output cap: the empty-ladder override, else the model's published limit,
+    // else the user's explicit setting. 0 = no cap — omit max_tokens and let the
+    // provider use its own max (LibreChat/Open WebUI behavior). Gemini always
+    // gets at least 65536 so minimal thinking can never starve the answer.
+    const outCap = capOverride || (isGem ? Math.max(nativeCap, 65536) : nativeCap || (maxTokens > 0 ? maxTokens : 0));
     const body = {
       model,
       messages: toWire(messages),
       stream: true,
-      // Permanent fix (Exa/Google docs): thought tokens share max_tokens.
-      // Gemini gets its full native cap on attempt 1 so minimal thinking
-      // can never starve the answer; other gateways keep catalog/call caps.
-      max_tokens: capOverride || (isGem ? Math.max(nativeCap, 65536) : (modelMeta && modelMeta.maxOut) || maxTokens),
+      ...(outCap > 0 ? { max_tokens: outCap } : {}),
       ...(gateway.id === "google" || gateway.reasoningParams === false
         ? {}
         : modelMeta

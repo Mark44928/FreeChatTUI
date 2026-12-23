@@ -542,6 +542,14 @@ check(
   const mode = fs.statSync(path.join(store.configDir(), "config.json")).mode & 0o777;
   check("config file is 0600 (keys)", mode === 0o600, String(mode.toString(8)));
 
+  // Output cap: fresh configs default to auto (0); the legacy 2048 hard default
+  // migrates to auto on load.
+  check("fresh config defaults maxTokens to auto", store.DEFAULT_CONFIG.settings.maxTokens === 0);
+  const legacy = store.loadConfig();
+  legacy.settings.maxTokens = 2048;
+  store.saveConfig(legacy);
+  check("legacy maxTokens 2048 migrates to auto", store.loadConfig().settings.maxTokens === 0);
+
   const ek = store.effectiveKeys({ keys: { groq: "cfg-key" } }, { GROQ_API_KEY: "env-key", NVIDIA_API_KEY: "env-nv" });
   check("effectiveKeys: env fills gaps, config wins", ek.groq === "cfg-key" && ek.nvidia === "env-nv");
 
@@ -876,6 +884,37 @@ for (const k of Object.keys(process.env)) {
         Array.isArray(captured.stop) && captured.response_format && captured.response_format.type === "json_object"
     );
     check("streamChat still returns the reply", out.text === "ok");
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+}
+
+{
+  // Output cap policy: the model's native limit when known, the explicit
+  // setting when given, omitted entirely (provider default) when neither.
+  const realFetch = globalThis.fetch;
+  let captured = null;
+  globalThis.fetch = async (url, opts) => {
+    captured = JSON.parse(opts.body);
+    return {
+      ok: true,
+      status: 200,
+      headers: { get: () => "application/json" },
+      body: null,
+      json: async () => ({ choices: [{ message: { content: "ok" }, finish_reason: "stop" }] }),
+      text: async () => "",
+    };
+  };
+  try {
+    const base = { gateway: core.GATEWAYS.kilo, model: "test-model", messages: [{ role: "user", content: "hi" }], onToken: () => {}, useTools: false };
+    await chatApi.streamChat({ ...base, modelMeta: { maxOut: 131072 } });
+    check("max_tokens uses the model's native limit when known", captured.max_tokens === 131072);
+    await chatApi.streamChat({ ...base, modelMeta: { maxOut: 0 } });
+    check("max_tokens omitted when the limit is unknown and auto", !("max_tokens" in captured));
+    await chatApi.streamChat({ ...base, modelMeta: { maxOut: 0 }, maxTokens: 4096 });
+    check("max_tokens sends the explicit setting when given", captured.max_tokens === 4096);
+    await chatApi.streamChat({ ...base, modelMeta: null });
+    check("max_tokens omitted with no model meta and auto", !("max_tokens" in captured));
   } finally {
     globalThis.fetch = realFetch;
   }

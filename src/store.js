@@ -34,7 +34,10 @@ export const DEFAULT_CONFIG = {
     effort: "",
     gateway: "",
     model: "",
-    maxTokens: 2048,
+    // 0 = auto: send the model's own output limit, omit max_tokens when the
+    // catalog does not publish one (LibreChat/Open WebUI behavior). A positive
+    // number is an explicit cap.
+    maxTokens: 0,
     customInstructions: "",
     // Opt-in sampling parameters sent with every request. null/"" = leave the
     // field off the wire so the server uses its own default; nothing here is
@@ -146,6 +149,9 @@ export function loadConfig() {
       }
       // generation is an object, so the generic loop copies it raw; re-coerce.
       cfg.settings.generation = normalizeGeneration(cfg.settings.generation);
+      // 2048 was the old hard default; 0 now means auto (model's own limit).
+      // 2048 is no longer a selectable value, so this migration is unambiguous.
+      if (cfg.settings.maxTokens === 2048) cfg.settings.maxTokens = 0;
     }
   }
   return cfg;
