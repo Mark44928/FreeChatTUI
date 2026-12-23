@@ -1329,7 +1329,9 @@ export class App {
       /* ignore */
     }
     try {
-      this.tui.stop();
+      // preserveScreen restores the pre-TUI screen instead of re-printing the
+      // last frame (header/status bar) into the scrollback on exit.
+      this.tui.stop({ preserveScreen: true });
     } catch {
       /* ignore */
     }
