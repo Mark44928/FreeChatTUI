@@ -53,11 +53,13 @@ export function transformTaskLists(markdown) {
     .join("\n");
 }
 
-// First-run / empty-chat onboarding: a short, friendly orientation so a new
-// user is never dropped into a blank screen with no idea what to do.
+// Empty-chat onboarding: a friendly orientation plus a few rolled starter
+// prompts, so a new (or reopened blank) chat is never an empty void.
 export class WelcomeView {
-  constructor(getModelLabel) {
-    this.getModelLabel = getModelLabel || (() => "");
+  constructor(opts = {}) {
+    this.getModelLabel = opts.getModelLabel || (() => "");
+    this.getSuggestions = opts.getSuggestions || (() => []);
+    this.fresh = opts.fresh !== false;
     this.cached = null;
     this.cachedWidth = 0;
   }
@@ -67,19 +69,24 @@ export class WelcomeView {
   render(width) {
     if (this.cached && this.cachedWidth === width) return this.cached;
     const model = this.getModelLabel();
-    const rows = [
-      T.iconGap("wordmark", T.accent) + T.bold(T.accent("FreeChat TUI")),
-      "",
-      T.ink("A free-model AI chat client in your terminal — no account, no tracking."),
-      "",
-      model ? T.muted("Your model is ready: ") + T.accent(model) : T.muted("Picking a free model…"),
-      "",
-      T.bold("Get started"),
-      T.muted("  Type a message, press Enter to send"),
-      T.muted("  Ctrl+K switch model  ·  Ctrl+P all commands  ·  /help"),
-      "",
-      T.muted('Try: "What can you do?" or "Search the web for …"'),
-    ];
+    const sugs = this.getSuggestions() || [];
+    const rows = [];
+    if (this.fresh) {
+      rows.push(T.iconGap("wordmark", T.accent) + T.bold(T.accent("FreeChat TUI")));
+      rows.push("");
+      rows.push(T.ink("A free-model AI chat client in your terminal — no account, no tracking."));
+      rows.push("");
+      rows.push(model ? T.muted("Your model is ready: ") + T.accent(model) : T.muted("Picking a free model…"));
+      rows.push("");
+    }
+    rows.push(T.bold("Get started"));
+    rows.push(T.muted("  Type a message, press Enter to send"));
+    rows.push(T.muted("  Ctrl+K model  ·  Ctrl+P commands  ·  Ctrl+O ideas  ·  /help"));
+    if (sugs.length) {
+      rows.push("");
+      rows.push(T.bold("Starter prompts") + T.muted("   Ctrl+O to pick one, or just type"));
+      for (const s of sugs) rows.push(T.muted("  · ") + T.ink(s.label));
+    }
     const out = rows.map((l) => (visibleWidth(l) > width ? truncateToWidth(l, width) : l));
     this.cached = out;
     this.cachedWidth = width;
@@ -455,6 +462,7 @@ export class HelpDialog extends Container {
           row("cube", "Ctrl+K", "model picker (free models by default)"),
           row("comments", "Ctrl+L", "chats picker (full-text search)"),
           row("comments", "Ctrl+B", "toggle the chat sidebar"),
+          row("bulb", "Ctrl+O", "starter prompts (ready-made questions)"),
           row("terminal", "Ctrl+P", "command palette"),
           row("bolt", "Ctrl+E", "reasoning effort"),
           row("cog", "Ctrl+S", "settings (keys, icons, GitHub MCP, instructions)"),
@@ -466,7 +474,7 @@ export class HelpDialog extends Container {
           "",
           T.iconGap("branch", T.accent) + T.bold("Slash commands"),
           T.muted("  /new /temp /chats /models /settings /key <gateway> <key>"),
-          T.muted("  /attach <path>  attach an image, text file or PDF (pdftotext)"),
+          T.muted("  /ideas  pick a starter prompt  ·  /attach <path>  attach a file"),
           T.muted("  /detach  /effort <level>  /export md|json|txt [path]  /import <path>"),
           T.muted("  /fork  /rename <title>  /pin  /retry  /edit  /del  /clear  /undo"),
           T.muted("  /reasoning  /icons on|off  /theme <name> (" + THEME_HINT() + ")  /refresh  /help  /quit"),

@@ -26,6 +26,7 @@ import * as githubMcp from "./github-mcp.js";
 import * as wolframMcp from "./wolfram-mcp.js";
 import * as store from "./store.js";
 import * as catalog from "./catalog.js";
+import { SUGGESTION_POOL, rollSuggestions } from "./suggestions.js";
 import {
   T,
   THEME_NAMES,
@@ -164,6 +165,10 @@ export class App {
     // First-ever launch (no saved chats) is the only time we show onboarding;
     // later launches open a plain blank composer like the web does.
     this.freshInstall = loaded.chats.length === 0;
+    // Starter prompts are rolled once per empty chat and kept stable while it
+    // stays empty (mirrors the web's per-chat suggestion set).
+    this.suggestionChatId = null;
+    this.suggestions = [];
     // Match web FreeChat: open on a blank composer, never restore the last
     // chat. Reuse an empty chat that survived a previous session; otherwise a
     // fresh one is created just below.
@@ -447,11 +452,26 @@ export class App {
     }
     for (const m of chat.messages) this.appendMessageView(m, chat);
     this.welcomeView = null;
-    if (this.freshInstall && !chat.messages.length) {
-      this.welcomeView = new WelcomeView(() => (this.model ? `${this.gateway}/${this.model}` : ""));
+    if (!chat.messages.length && !chat.secret) {
+      this.welcomeView = new WelcomeView({
+        getModelLabel: () => (this.model ? `${this.gateway}/${this.model}` : ""),
+        getSuggestions: () => this.currentSuggestions(chat),
+        fresh: this.freshInstall,
+      });
       this.transcript.addChild(this.welcomeView);
     }
     this.tui.requestRender();
+  }
+
+  // Rolled starter prompts, stable for one empty chat and re-rolled for the
+  // next. GitHub prompts only appear when a token is configured.
+  currentSuggestions(chat) {
+    if (!chat) return [];
+    if (this.suggestionChatId !== chat.id || !this.suggestions.length) {
+      this.suggestions = rollSuggestions({ github: !!this.cfg.github.token });
+      this.suggestionChatId = chat.id;
+    }
+    return this.suggestions;
   }
 
   appendMessageView(msg, chat) {
@@ -1128,6 +1148,35 @@ export class App {
     this.showOverlay(picker);
   }
 
+  openSuggestions() {
+    if (this.tui.hasOverlay()) return;
+    const github = !!this.cfg.github.token;
+    const pool = SUGGESTION_POOL.filter((s) => s.cat !== "github" || github);
+    const picker = new SearchPicker({
+      title: "Starter prompts",
+      hint: "↑↓ choose · Enter fill composer · Esc cancel",
+      getItems: (q) => {
+        const needle = q.trim().toLowerCase();
+        return pool
+          .map((s, i) => ({ s, i }))
+          .filter(({ s }) => !needle || `${s.label} ${s.prompt} ${s.cat}`.toLowerCase().includes(needle))
+          .map(({ s, i }) => ({ value: String(i), label: s.label, description: s.cat }));
+      },
+      maxVisible: this.maxListRows(),
+      layout: { minPrimaryColumnWidth: 28, maxPrimaryColumnWidth: 52 },
+      onSelect: (item) => {
+        this.closeOverlay();
+        const s = pool[Number(item.value)];
+        if (!s) return;
+        this.editor.setText(s.prompt);
+        this.tui.setFocus(this.editor);
+        this.notify("Prompt loaded — press Enter to send.", "info", 2000);
+      },
+      onCancel: () => this.closeOverlay(),
+    });
+    this.showOverlay(picker);
+  }
+
   openPalette() {
     if (this.tui.hasOverlay()) return;
     const acts = this.paletteActions();
@@ -1162,6 +1211,7 @@ export class App {
       ["plus", "New chat", "Start a fresh chat", () => this.newChat(false)],
       ["comments", "New temporary chat", "Never saved to disk", () => this.newChat(true)],
       ["cube", "Models…", "Pick a model (Ctrl+K)", () => this.openModelPicker()],
+      ["bulb", "Starter prompts…", "Pick a ready-made question (Ctrl+O)", () => this.openSuggestions()],
       ["comments", "Chats…", "Search and open saved chats (Ctrl+L)", () => this.openChatsPicker()],
       ["cog", "Settings…", "Keys, theme, instructions, GitHub MCP (Ctrl+S)", () => this.openSettings()],
       ["attach", "Attach file…", "Stage an image, text file or PDF for the next message", () => this.promptAttach()],
@@ -1244,6 +1294,10 @@ export class App {
     }
     if (matchesKey(data, "ctrl+e")) {
       this.openEffortPicker();
+      return { consume: true };
+    }
+    if (matchesKey(data, "ctrl+o")) {
+      this.openSuggestions();
       return { consume: true };
     }
     if (matchesKey(data, "ctrl+t")) {
@@ -1578,6 +1632,10 @@ export class App {
         return true;
       case "settings":
         this.openSettings();
+        return true;
+      case "ideas":
+      case "suggest":
+        this.openSuggestions();
         return true;
       case "help":
         this.openHelp();

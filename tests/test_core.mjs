@@ -15,6 +15,7 @@ import * as core from "../src/core.js";
 import * as chatApi from "../src/chat.js";
 import * as catalog from "../src/catalog.js";
 import * as store from "../src/store.js";
+import * as suggestions from "../src/suggestions.js";
 import * as githubMcp from "../src/github-mcp.js";
 import * as wolframMcp from "../src/wolfram-mcp.js";
 import { extractMcpMessage, extractToolText } from "../src/mcp.js";
@@ -568,6 +569,20 @@ check(
   check("drafts persist for saved chats only", dloaded[normal.id] === "draft text" && !(secret.id in dloaded));
 }
 
+// ── 6b. starter suggestions ───────────────────────────────────────────────
+
+{
+  check(
+    "suggestion pool is large and well-formed",
+    suggestions.SUGGESTION_POOL.length >= 50 && suggestions.SUGGESTION_POOL.every((s) => s.label && s.prompt && s.cat)
+  );
+  const rolled = suggestions.rollSuggestions({ github: false, count: 6 });
+  check("rollSuggestions: six from distinct categories", rolled.length === 6 && new Set(rolled.map((s) => s.cat)).size === 6);
+  check("rollSuggestions: no GitHub prompts without a token", !rolled.some((s) => s.cat === "github"));
+  const withGh = suggestions.rollSuggestions({ github: true, count: 6 });
+  check("rollSuggestions: six distinct categories with GitHub on", withGh.length === 6 && new Set(withGh.map((s) => s.cat)).size === 6);
+}
+
 // ── 7. chat helpers (export/import/fork/search/system) ────────────────────
 
 {
@@ -660,12 +675,15 @@ function linesFit(lines, width) {
   const lines = panel.render(40);
   check("Panel fills full width with padding rows", lines.length >= 3 && lines.every((l) => visibleWidth(l) === 40));
 {
-  const w = new WelcomeView(() => "kilo/free-model");
+  const w = new WelcomeView({ getModelLabel: () => "kilo/free-model", fresh: true });
   const lines = w.render(60);
   const text = lines.join("\n");
   check("WelcomeView shows onboarding + the resolved model", text.includes("FreeChat TUI") && text.includes("Get started") && text.includes("kilo/free-model") && lines.every((l) => visibleWidth(l) <= 60));
-  const empty = new WelcomeView(() => "");
+  const empty = new WelcomeView({ getModelLabel: () => "", fresh: true });
   check("WelcomeView handles a not-yet-resolved model", empty.render(60).join("\n").includes("Picking a free model"));
+  const s = new WelcomeView({ getModelLabel: () => "m", fresh: false, getSuggestions: () => [{ label: "Weather in Manila?", prompt: "x", cat: "weather" }] });
+  const st = s.render(60).join("\n");
+  check("WelcomeView lists starter prompts, compact when not fresh", st.includes("Weather in Manila?") && st.includes("Starter prompts") && !st.includes("FreeChat TUI"));
 }
 }
 {
