@@ -39,6 +39,7 @@ export const DEFAULT_CONFIG = {
     // number is an explicit cap.
     maxTokens: 0,
     customInstructions: "",
+    persona: "default",
     // Opt-in sampling parameters sent with every request. null/"" = leave the
     // field off the wire so the server uses its own default; nothing here is
     // sent unless the user sets it.

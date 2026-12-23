@@ -79,6 +79,7 @@ const SLASH_COMMANDS = [
   { name: "attach", description: "Attach a file: /attach <path>" },
   { name: "detach", description: "Drop staged attachments" },
   { name: "effort", description: "Set reasoning effort: /effort <level|auto>" },
+  { name: "persona", description: "Set the system-prompt persona: /persona <id>" },
   { name: "export", description: "Export this chat: /export md|json|txt [path]" },
   { name: "import", description: "Import a chat export: /import <path>" },
   { name: "fork", description: "Duplicate this chat" },
@@ -709,6 +710,13 @@ export class App {
         submenu: (cur, done) => this.generationSettings(done),
       },
       {
+        id: "persona",
+        label: `${T.iconGap("user", T.accent)}Persona`,
+        currentValue: this.cfg.settings.persona || "default",
+        values: core.PERSONAS.map((p) => p.id),
+        description: "A system-prompt persona layered ahead of your custom instructions.",
+      },
+      {
         id: "customGlobal",
         label: `${T.iconGap("pencil", T.accent)}Global custom instructions`,
         currentValue: short(this.cfg.settings.customInstructions) || "(none)",
@@ -1000,6 +1008,10 @@ export class App {
         break;
       case "maxTokens":
         this.cfg.settings.maxTokens = value === "auto" ? 0 : Number(value) || 0;
+        store.saveConfig(this.cfg);
+        break;
+      case "persona":
+        this.cfg.settings.persona = value;
         store.saveConfig(this.cfg);
         break;
       case "githubReadonly":
@@ -1694,6 +1706,22 @@ export class App {
       case "settings":
         this.openSettings();
         return true;
+      case "persona": {
+        const arg = rest.toLowerCase();
+        if (!arg) {
+          this.notify(`Persona: ${this.cfg.settings.persona || "default"} · ${core.PERSONAS.map((p) => p.id).join(", ")}`, "info", 6000);
+          return true;
+        }
+        const hit = core.PERSONAS.find((p) => p.id === arg || p.label.toLowerCase() === arg);
+        if (!hit) {
+          this.notify(`Unknown persona "${rest}". Options: ${core.PERSONAS.map((p) => p.id).join(", ")}`, "warn", 5000);
+          return true;
+        }
+        this.cfg.settings.persona = hit.id;
+        store.saveConfig(this.cfg);
+        this.notify(`Persona: ${hit.label}`, "ok", 2000);
+        return true;
+      }
       case "stats": {
         const mins = Math.max(1, Math.round((Date.now() - this.sessionStart) / 60000));
         const chat = this.currentChat(false);
@@ -2164,7 +2192,7 @@ export class App {
         const reqMessages = [
           {
             role: "system",
-            content: core.composeSystem([this.cfg.settings.customInstructions, chat.custom || ""]),
+            content: core.composeSystem([core.personaPrompt(this.cfg.settings.persona), this.cfg.settings.customInstructions, chat.custom || ""]),
           },
           ...chatApi.buildMessages(
             chat.messages.filter((m) => m !== assistant && !m.failed),
