@@ -15,6 +15,10 @@ throughout (toggleable in Settings → Icons).
 ```sh
 npm install            # installs @earendil-works/pi-tui (~3.7 MB, 3 deps)
 node bin/freechat-tui  # or: make start
+
+# or install it as a command on PATH (deps if missing + a `freechat-tui` launcher):
+bash install.sh        # or: make install
+freechat-tui           # then run it from any directory
 ```
 
 Termux needs Node 22.19+ (`pkg install nodejs`). Nothing else — no build, no
