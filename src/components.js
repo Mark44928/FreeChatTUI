@@ -488,7 +488,7 @@ export class HelpDialog extends Container {
           row("search", "PgUp / PgDn", "scroll transcript"),
           "",
           T.iconGap("branch", T.accent) + T.bold("Slash commands"),
-          T.muted("  /new /temp /chats /models /settings /key <gateway> <key>"),
+          T.muted("  /new /temp /chats /models /settings /key <gateway> <key> /stats"),
           T.muted("  /ideas  pick a starter prompt  ·  /attach <path>  attach a file"),
           T.muted("  /detach  /effort <level>  /export md|json|txt [path]  /import <path>"),
           T.muted("  /fork  /rename <title>  /pin  /retry  /edit  /del  /clear  /undo"),

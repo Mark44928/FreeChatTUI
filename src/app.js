@@ -1686,6 +1686,14 @@ export class App {
       case "settings":
         this.openSettings();
         return true;
+      case "stats": {
+        const mins = Math.max(1, Math.round((Date.now() - this.sessionStart) / 60000));
+        const chat = this.currentChat(false);
+        const total = chat ? chat.messages.length : 0;
+        const turns = this.sessionTurns;
+        this.notify(`Session: ${turns} message${turns === 1 ? "" : "s"} in ${mins}m · ${total} in this chat · ${this.gateway}/${this.model}`, "info", 6000);
+        return true;
+      }
       case "ideas":
       case "suggest":
         this.openSuggestions();
