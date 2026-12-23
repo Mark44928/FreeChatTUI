@@ -90,6 +90,81 @@ const PALETTES = {
     ink: "#e6e0e9", inkSoft: "#cac4d0", muted: "#938f99", accent: "#d0bcff",
     ok: "#a5d6a7", warn: "#ffd18c", err: "#ffb4ab", userCard: "#4a4458",
   },
+  "solar-dark": {
+    paper: "#002b36", surface: "#073642", line: "#164149", lineStrong: "#6b6146",
+    ink: "#e6dab6", inkSoft: "#c2b58e", muted: "#97896b", accent: "#b58900",
+    ok: "#7fc98f", warn: "#e0b256", err: "#f28b82", userCard: "#322e18",
+  },
+  "mono-light": {
+    paper: "#f1f1f1", surface: "#e8e8e8", line: "#d4d4d4", lineStrong: "#c2c2c2",
+    ink: "#151515", inkSoft: "#303030", muted: "#696969", accent: "#171717",
+    ok: "#3f7a4e", warn: "#a86f12", err: "#b3261e", userCard: "#dbdbdb",
+  },
+  "rose-pine-dawn": {
+    paper: "#faf4ed", surface: "#fffaf3", line: "#dfdad9", lineStrong: "#cecacd",
+    ink: "#464261", inkSoft: "#797593", muted: "#9893a5", accent: "#907aa9",
+    ok: "#3f7a4e", warn: "#a86f12", err: "#b3261e", userCard: "#f2e9e1",
+  },
+  "tokyo-night-day": {
+    paper: "#e1e2e7", surface: "#d0d5e3", line: "#c4c8da", lineStrong: "#a8aecb",
+    ink: "#3760bf", inkSoft: "#6172b0", muted: "#848cb5", accent: "#2e7de9",
+    ok: "#3f7a4e", warn: "#a86f12", err: "#b3261e", userCard: "#d3ddf1",
+  },
+  "ayu-light": {
+    paper: "#fcfcfc", surface: "#ffffff", line: "#e4e4e4", lineStrong: "#cccccc",
+    ink: "#5c6166", inkSoft: "#6b7075", muted: "#9a9fa5", accent: "#f29718",
+    ok: "#3f7a4e", warn: "#a86f12", err: "#b3261e", userCard: "#f5f5f5",
+  },
+  "night-owl-light": {
+    paper: "#fbfbfb", surface: "#f0f0f0", line: "#d9d9d9", lineStrong: "#93a1a1",
+    ink: "#403f53", inkSoft: "#5c5b72", muted: "#989fb1", accent: "#4876d6",
+    ok: "#3f7a4e", warn: "#a86f12", err: "#b3261e", userCard: "#e6eefa",
+  },
+  "palenight": {
+    paper: "#292d3e", surface: "#32374d", line: "#3a3f57", lineStrong: "#4a5068",
+    ink: "#bfc7d5", inkSoft: "#a6accd", muted: "#707a8c", accent: "#c792ea",
+    ok: "#7fc98f", warn: "#e0b256", err: "#f28b82", userCard: "#32374d",
+  },
+  "one-dark": {
+    paper: "#282c34", surface: "#2d323c", line: "#3e4452", lineStrong: "#565f89",
+    ink: "#abb2bf", inkSoft: "#c8ccd4", muted: "#7f848e", accent: "#61afef",
+    ok: "#7fc98f", warn: "#e0b256", err: "#f28b82", userCard: "#2d323c",
+  },
+  "one-light": {
+    paper: "#fafafa", surface: "#f0f0f1", line: "#e0e0e2", lineStrong: "#a0a1a7",
+    ink: "#383a42", inkSoft: "#494b53", muted: "#74767e", accent: "#0184bc",
+    ok: "#3f7a4e", warn: "#a86f12", err: "#b3261e", userCard: "#eef2f5",
+  },
+  "flat": {
+    paper: "#ffffff", surface: "#ffffff", line: "#d9d9d9", lineStrong: "#b3b3b3",
+    ink: "#111111", inkSoft: "#333333", muted: "#6b6b6b", accent: "#2563eb",
+    ok: "#3f7a4e", warn: "#a86f12", err: "#b3261e", userCard: "#eef2ff",
+  },
+  "flat-dark": {
+    paper: "#000000", surface: "#111111", line: "#262626", lineStrong: "#333333",
+    ink: "#ededed", inkSoft: "#d4d4d4", muted: "#9a9a9a", accent: "#5b8cff",
+    ok: "#7fc98f", warn: "#e0b256", err: "#f28b82", userCard: "#141414",
+  },
+  "old-computer": {
+    paper: "#0a0e0a", surface: "#101710", line: "#1e9944", lineStrong: "#2fbf5f",
+    ink: "#33ff66", inkSoft: "#7ee2a0", muted: "#4da868", accent: "#ffb000",
+    ok: "#7fc98f", warn: "#e0b256", err: "#f28b82", userCard: "#101710",
+  },
+  "material": {
+    paper: "#fffbfe", surface: "#f3edf7", line: "#cac4d0", lineStrong: "#79747e",
+    ink: "#1c1b1f", inkSoft: "#49454f", muted: "#79747e", accent: "#6750a4",
+    ok: "#3f7a4e", warn: "#a86f12", err: "#b3261e", userCard: "#e8def8",
+  },
+  "material-you": {
+    paper: "#fafdfd", surface: "#e9f1f0", line: "#bfc8c8", lineStrong: "#707777",
+    ink: "#191c1c", inkSoft: "#404848", muted: "#707777", accent: "#006a6a",
+    ok: "#3f7a4e", warn: "#a86f12", err: "#b3261e", userCard: "#cde8e7",
+  },
+  "material-you-dark": {
+    paper: "#191c1c", surface: "#222626", line: "#3f4848", lineStrong: "#6f7979",
+    ink: "#e0e3e2", inkSoft: "#bec8c8", muted: "#8f9999", accent: "#4ddada",
+    ok: "#7fc98f", warn: "#e0b256", err: "#f28b82", userCard: "#00504a",
+  },
 };
 
 export const THEME_NAMES = Object.keys(PALETTES);
@@ -114,6 +189,21 @@ const SYN = {
   "catppuccin-latte": { com: "#9ca0b0", kw: "#8839ef", str: "#40a02b", num: "#fe640b", fn: "#1e66f5" },
   "ayu-dark": { com: "#626a73", kw: "#ff8f40", str: "#aad94c", num: "#d2a6ff", fn: "#ffb454" },
   "material-dark": { com: "#938f99", kw: "#d0bcff", str: "#9bd7a8", num: "#ffd18c", fn: "#82d3e0" },
+  "solar-dark": { com: "#97896b", kw: "#b58900", str: "#7fc98f", num: "#e0b256", fn: "#82aaff" },
+  "mono-light": { com: "#696969", kw: "#171717", str: "#3f7a4e", num: "#a86f12", fn: "#1f5f8b" },
+  "rose-pine-dawn": { com: "#9893a5", kw: "#907aa9", str: "#3f7a4e", num: "#a86f12", fn: "#1f5f8b" },
+  "tokyo-night-day": { com: "#848cb5", kw: "#2e7de9", str: "#3f7a4e", num: "#a86f12", fn: "#1f5f8b" },
+  "ayu-light": { com: "#9a9fa5", kw: "#f29718", str: "#3f7a4e", num: "#a86f12", fn: "#1f5f8b" },
+  "night-owl-light": { com: "#989fb1", kw: "#4876d6", str: "#3f7a4e", num: "#a86f12", fn: "#1f5f8b" },
+  "palenight": { com: "#707a8c", kw: "#c792ea", str: "#7fc98f", num: "#e0b256", fn: "#82aaff" },
+  "one-dark": { com: "#7f848e", kw: "#61afef", str: "#7fc98f", num: "#e0b256", fn: "#82aaff" },
+  "one-light": { com: "#74767e", kw: "#0184bc", str: "#3f7a4e", num: "#a86f12", fn: "#1f5f8b" },
+  "flat": { com: "#6b6b6b", kw: "#2563eb", str: "#3f7a4e", num: "#a86f12", fn: "#1f5f8b" },
+  "flat-dark": { com: "#9a9a9a", kw: "#5b8cff", str: "#7fc98f", num: "#e0b256", fn: "#82aaff" },
+  "old-computer": { com: "#4da868", kw: "#ffb000", str: "#7fc98f", num: "#e0b256", fn: "#82aaff" },
+  "material": { com: "#79747e", kw: "#6750a4", str: "#3f7a4e", num: "#a86f12", fn: "#1f5f8b" },
+  "material-you": { com: "#707777", kw: "#006a6a", str: "#3f7a4e", num: "#a86f12", fn: "#1f5f8b" },
+  "material-you-dark": { com: "#8f9999", kw: "#4ddada", str: "#7fc98f", num: "#e0b256", fn: "#82aaff" },
 };
 
 // Fenced-code-block surface, per theme — a tint set slightly apart from the
@@ -135,6 +225,21 @@ const CODEBG = {
   "catppuccin-latte": "#e6e9ef",
   "ayu-dark": "#1a1f29",
   "material-dark": "#211f26",
+  "solar-dark": "#073642",
+  "mono-light": "#e8e8e8",
+  "rose-pine-dawn": "#fffaf3",
+  "tokyo-night-day": "#d0d5e3",
+  "ayu-light": "#ffffff",
+  "night-owl-light": "#f0f0f0",
+  "palenight": "#32374d",
+  "one-dark": "#2d323c",
+  "one-light": "#f0f0f1",
+  "flat": "#ffffff",
+  "flat-dark": "#111111",
+  "old-computer": "#101710",
+  "material": "#f3edf7",
+  "material-you": "#e9f1f0",
+  "material-you-dark": "#222626",
 };
 
 export const T = {};

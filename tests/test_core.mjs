@@ -798,8 +798,8 @@ for (const k of Object.keys(process.env)) {
 
 {
   check(
-    "themes: 16 palettes including the ported web themes",
-    THEME_NAMES.length === 16 && ["gruvbox-light", "catppuccin-latte", "ayu-dark", "material-dark"].every((n) => THEME_NAMES.includes(n))
+    "themes: 31 palettes including the ported web themes",
+    THEME_NAMES.length === 31 && ["gruvbox-light", "catppuccin-latte", "ayu-dark", "material-dark", "one-dark", "palenight", "solar-dark", "ayu-light"].every((n) => THEME_NAMES.includes(n))
   );
 }
 
