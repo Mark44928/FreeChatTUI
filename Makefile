@@ -9,8 +9,9 @@ check: lint test
 
 lint:
 	@bash -n install.sh
+	@bash -n tests/test_install.sh
 	@for f in src/app.js src/catalog.js src/chat.js src/components.js src/core.js \
-		src/github-mcp.js src/index.js src/mcp.js src/store.js src/suggestions.js \
+		src/github-mcp.js src/index.js src/mcp.js src/powerline.js src/run-command.js src/store.js src/suggestions.js \
 		src/theme.js src/wolfram-mcp.js tests/test_core.mjs; do \
 		$(NODE) --check "$$f" || exit 1; \
 	done
@@ -19,6 +20,7 @@ lint:
 
 test:
 	@$(NODE) tests/test_core.mjs
+	@bash tests/test_install.sh
 
 install:
 	@bash install.sh

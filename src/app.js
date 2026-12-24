@@ -24,6 +24,7 @@ import * as core from "./core.js";
 import * as chatApi from "./chat.js";
 import * as githubMcp from "./github-mcp.js";
 import * as wolframMcp from "./wolfram-mcp.js";
+import { setRunCommandApproval } from "./run-command.js";
 import * as store from "./store.js";
 import * as catalog from "./catalog.js";
 import { SUGGESTION_POOL, rollSuggestions } from "./suggestions.js";
@@ -34,7 +35,10 @@ import {
   editorTheme,
   settingsListTheme,
   setIcons,
+  setPowerline,
+  setPowerlineStyle,
 } from "./theme.js";
+import { POWERLINE_STYLE_NAMES } from "./powerline.js";
 import {
   MessageView,
   LineView,
@@ -92,6 +96,7 @@ const SLASH_COMMANDS = [
   { name: "clear", description: "Clear this chat's messages" },
   { name: "reasoning", description: "Toggle reasoning display" },
   { name: "icons", description: "Toggle Nerd Font icons: /icons on|off" },
+  { name: "powerline", description: "Toggle Powerline glyphs / style: /powerline on|off|style" },
   { name: "theme", description: "Switch theme: /theme <name>" },
   { name: "refresh", description: "Refresh model catalogs" },
   { name: "help", description: "Show keys and commands" },
@@ -188,9 +193,12 @@ export class App {
 
     applyTheme(this.cfg.settings.theme);
     setIcons(this.cfg.settings.icons !== false);
+    setPowerline(this.cfg.settings.powerline !== false);
+    this.cfg.settings.powerlineStyle = setPowerlineStyle(this.cfg.settings.powerlineStyle || "angled");
     const ghToken = this.cfg.github.token || store.envGithubToken();
     if (ghToken) githubMcp.ghSetToken(ghToken);
     githubMcp.ghSetReadonly(this.cfg.github.readonly !== false);
+    setRunCommandApproval((command, cwd) => this.approveCommand(command, cwd));
 
     this.terminal = terminal;
     this.tui = new TuiAltScreen(terminal, { mouse: true });
@@ -391,25 +399,29 @@ export class App {
   headerLine() {
     const chat = this.chats.find((c) => c.id === this.activeId);
     const title = chat ? chat.title : "New chat";
-    let line =
-      (chat && chat.pinned ? T.iconGap("star", T.warn) : "") +
-      T.iconGap("robot", T.accent) +
-      T.accent("FreeChat TUI") +
-      T.muted(" · ") +
-      T.bold(title);
-    if (chat && chat.secret) line += T.warn(" · temporary");
+    const segments = [
+      { tone: "accent", text: T.iconGap("robot") + "FreeChat TUI" },
+      {
+        tone: chat && chat.secret ? "warn" : "surface",
+        text:
+          (chat && chat.pinned ? T.iconGap("star") : "") +
+          title +
+          (chat && chat.secret ? " · temporary" : ""),
+      },
+    ];
     const modelBit = this.model
       ? `${this.gateway}/${this.model}`
       : this.models.length
         ? "no model"
         : "loading models…";
-    // The web topbar's model pill leads with a status dot (green = ready).
-    const dot = this.model ? T.ok("●") : T.muted("●");
-    line += T.muted(" · ") + dot + " " + T.accent(modelBit);
-    if (this.effort) line += T.muted(" · ") + T.iconGap("bolt", T.muted) + this.effort;
+    segments.push({
+      tone: this.model ? "ok" : this.models.length ? "warn" : "muted",
+      text: (this.model ? "●" : "○") + " " + modelBit,
+    });
+    if (this.effort) segments.push({ tone: "card", text: T.iconGap("bolt") + this.effort });
     const meta = this.currentModelMeta();
-    if (meta && meta.ctx) line += T.muted(" · ") + T.iconGap("db", T.muted) + fmtK(meta.ctx);
-    return line;
+    if (meta && meta.ctx) segments.push({ tone: "muted", text: T.iconGap("db") + fmtK(meta.ctx) });
+    return T.powerlineBar(segments);
   }
 
   statusLine() {
@@ -417,27 +429,36 @@ export class App {
     const used = chat ? core.estimateTokens(chat.messages) : 0;
     const meta = this.currentModelMeta();
     const ctx = (meta && meta.ctx) || 0;
-    const bits = [];
+    const segments = [];
     if (ctx) {
       const stt = core.contextState(used, ctx);
-      bits.push(ctxBar(stt.ratio, stt.level) + " " + T.muted(`~${fmtK(used)} / ${fmtK(ctx)}`));
+      segments.push({
+        tone: "surface",
+        text: ctxBar(stt.ratio, stt.level) + " ~" + fmtK(used) + " / " + fmtK(ctx),
+      });
     } else if (used) {
-      bits.push(T.muted(`~${fmtK(used)} tokens`));
+      segments.push({ tone: "surface", text: "~" + fmtK(used) + " tokens" });
     }
     if (this.pendingFiles.length) {
-      bits.push(T.iconGap("attach", T.accent) + T.accent("attached: " + this.pendingFiles.map((f) => f.name).join(", ")));
+      segments.push({
+        tone: "accent",
+        text: T.iconGap("attach") + "attached: " + this.pendingFiles.map((f) => f.name).join(", "),
+      });
     }
     if (this.streaming) {
-      bits.push(T.iconGap("bolt", T.accent) + T.accent("streaming… ") + T.muted("Esc stops"));
+      segments.push({ tone: "accent", text: T.iconGap("bolt") + "streaming… Esc stops" });
     }
     if (this.status) {
       const icon = this.statusKind === "error" ? "err" : this.statusKind === "warn" ? "warn" : "info";
-      const color = this.statusKind === "error" ? T.err : this.statusKind === "warn" ? T.warn : T.muted;
-      bits.push(T.iconGap(icon, color) + color(this.status));
+      const tone = this.statusKind === "error" ? "err" : this.statusKind === "warn" ? "warn" : "accent";
+      segments.push({ tone, text: T.iconGap(icon) + this.status });
     } else if (!this.streaming && !this.pendingFiles.length) {
-      bits.push(T.iconGap("terminal", T.muted) + T.muted("Ctrl+P commands · Ctrl+K models · Ctrl+B chats · /help"));
+      segments.push({
+        tone: "muted",
+        text: T.iconGap("terminal") + "Ctrl+P commands · Ctrl+K models · Ctrl+B chats · /help",
+      });
     }
-    return bits.join(T.muted(" · "));
+    return T.powerlineBar(segments);
   }
 
   refreshAll() {
@@ -463,11 +484,12 @@ export class App {
     }
     for (const m of chat.messages) this.appendMessageView(m, chat);
     this.welcomeView = null;
-    if (!chat.messages.length && !chat.secret) {
+    if (!chat.messages.length) {
       this.welcomeView = new WelcomeView({
         getModelLabel: () => (this.model ? `${this.gateway}/${this.model}` : ""),
         getSuggestions: () => this.currentSuggestions(chat),
         fresh: this.freshInstall,
+        showBanner: this.cfg.settings.showBanner !== false,
       });
       this.transcript.addChild(this.welcomeView);
     }
@@ -537,6 +559,29 @@ export class App {
     }
     this.tui.setFocus(this.editor);
     this.refreshAll();
+  }
+
+  approveCommand(command, cwd) {
+    return new Promise((resolve) => {
+      let settled = false;
+      let timer = 0;
+      const finish = (ok) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        this.closeOverlay();
+        resolve(ok);
+      };
+      timer = setTimeout(() => finish(false), 30000);
+      this.showOverlay(
+        new ConfirmDialog({
+          title: "Run command?",
+          body: `$ ${command}\n\nIn ${cwd}`,
+          onYes: () => finish(true),
+          onNo: () => finish(false),
+        })
+      );
+    });
   }
 
   // ── model catalog ───────────────────────────────────────────────────────
@@ -689,11 +734,32 @@ export class App {
         description: "Omit models from gateways that need an API key you haven't set, so the picker only lists models you can use now.",
       },
       {
+        id: "showBanner",
+        label: `${T.iconGap("wordmark", T.accent)}ASCII banner`,
+        currentValue: this.cfg.settings.showBanner === false ? "off" : "on",
+        values: ["on", "off"],
+        description: "Show the figlet FreeChat banner on the welcome and new-chat screens.",
+      },
+      {
         id: "icons",
         label: `${T.iconGap("terminal", T.accent)}Icons`,
         currentValue: this.cfg.settings.icons === false ? "off" : "on",
         values: ["on", "off"],
         description: "Nerd Font glyphs; turn off for fonts without them.",
+      },
+      {
+        id: "powerline",
+        label: `${T.iconGap("terminal", T.accent)}Powerline glyphs`,
+        currentValue: this.cfg.settings.powerline === false ? "off" : "on",
+        values: ["on", "off"],
+        description: "Segment separators for the header and status bars; independent of Nerd Font icons.",
+      },
+      {
+        id: "powerlineStyle",
+        label: `${T.iconGap("terminal", T.accent)}Powerline style`,
+        currentValue: this.cfg.settings.powerlineStyle || "angled",
+        values: POWERLINE_STYLE_NAMES,
+        description: "Separator shape: flat blocks, angled arrows, round, slant, slant-alt, flame, or pixel.",
       },
       {
         id: "maxTokens",
@@ -1000,11 +1066,25 @@ export class App {
         this.cfg.settings.hideKeyedNoKey = value !== "off";
         store.saveConfig(this.cfg);
         break;
+      case "showBanner":
+        this.cfg.settings.showBanner = value === "on";
+        store.saveConfig(this.cfg);
+        if (this.welcomeView) this.welcomeView.setShowBanner(this.cfg.settings.showBanner);
+        break;
       case "icons":
         this.cfg.settings.icons = value !== "off";
         setIcons(this.cfg.settings.icons);
         store.saveConfig(this.cfg);
         this.invalidateAll();
+        break;
+      case "powerline":
+        this.cfg.settings.powerline = value !== "off";
+        setPowerline(this.cfg.settings.powerline);
+        store.saveConfig(this.cfg);
+        this.invalidateAll();
+        break;
+      case "powerlineStyle":
+        this.applyPowerlineStyle(value);
         break;
       case "maxTokens":
         this.cfg.settings.maxTokens = value === "auto" ? 0 : Number(value) || 0;
@@ -1854,6 +1934,15 @@ export class App {
         else this.notify("Usage: /icons on|off", "warn");
         return true;
       }
+      case "powerline": {
+        const v = rest.toLowerCase();
+        if (!rest) this.applyPowerline(this.cfg.settings.powerline === false);
+        else if (v === "on" || v === "off") this.applyPowerline(v === "on");
+        else if (!this.applyPowerlineStyle(v)) {
+          this.notify("Usage: /powerline on|off|" + POWERLINE_STYLE_NAMES.join("|"), "warn", 6000);
+        }
+        return true;
+      }
       case "theme":
         if (!rest) this.openThemePicker();
         else if (THEME_NAMES.includes(rest)) this.setTheme(rest);
@@ -2026,6 +2115,27 @@ export class App {
     store.saveConfig(this.cfg);
     this.invalidateAll();
     this.notify(`Icons: ${this.cfg.settings.icons ? "on" : "off"}`, "info", 1800);
+  }
+
+  applyPowerline(on) {
+    this.cfg.settings.powerline = on !== false;
+    setPowerline(this.cfg.settings.powerline);
+    store.saveConfig(this.cfg);
+    this.invalidateAll();
+    this.notify(`Powerline glyphs: ${this.cfg.settings.powerline ? "on" : "off"}`, "info", 1800);
+  }
+
+  applyPowerlineStyle(style) {
+    const next = String(style || "").toLowerCase();
+    if (!POWERLINE_STYLE_NAMES.includes(next)) return false;
+    this.cfg.settings.powerlineStyle = next;
+    this.cfg.settings.powerline = true;
+    setPowerline(true);
+    setPowerlineStyle(next);
+    store.saveConfig(this.cfg);
+    this.invalidateAll();
+    this.notify(`Powerline style: ${next}`, "info", 1800);
+    return true;
   }
 
   // ── send pipeline ───────────────────────────────────────────────────────
@@ -2226,8 +2336,8 @@ export class App {
               }
               markDirty();
             },
-            onTool: (name) => {
-              this.setStatus(`Using ${name}…`, "info", 0);
+            onTool: (name, args) => {
+              this.setStatus(name === "run_command" ? `Run: ${String((args && args.command) || "").slice(0, 80)}…` : `Using ${name}…`, "info", 0);
             },
           });
           break;

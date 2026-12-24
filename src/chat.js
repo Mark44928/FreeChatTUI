@@ -216,7 +216,7 @@ export function textCallsToStructured(parsed) {
 // Narration-only stall detector (Hermes/ironclaw pattern): the model
 // promises tool work in prose, emits no tool_calls, and ends the turn.
 // Exclusions keep genuine answers ("let me explain…") terminal.
-const NARRATION_TAIL_RE = /\b(let me|i'll|i will|now i|i am now|i'm now|going to)\b[^.\n]{0,80}\b(search|fetch|pull|get|look up|check|browse|open|read|collect|find|use|call)\b/i;
+const NARRATION_TAIL_RE = /\b(let me|i'll|i will|now i|i am now|i'm now|going to)\b[^.\n]{0,80}\b(search|fetch|pull|get|look up|check|browse|open|read|collect|find|use|call|run|execute|test|inspect|list|try|verify|probe|scan)\w*\b/i;
 export function looksLikeNarrationOnly(text) {
   const t = String(text || "").trim();
   if (!t || t.length > 600) return false;
@@ -791,7 +791,7 @@ async function handleTools(calls, messages, onTool, reasoningSignature = "", sou
     if (onTool) onTool(call.function.name, args);
     let result;
     try {
-      const TOOL_MS = 20000;
+      const TOOL_MS = call.function.name === "run_command" ? 60000 : 20000;
       let timer = null;
       const timeoutP = new Promise((_, rej) => { timer = setTimeout(() => rej(new Error("tool timeout")), TOOL_MS); });
       try {
@@ -800,7 +800,7 @@ async function handleTools(calls, messages, onTool, reasoningSignature = "", sou
         clearTimeout(timer);
       }
     } catch (err) {
-      result = { error: err && err.message === "tool timeout" ? "Tool timed out after 20s." : String((err && err.message) || err) };
+      result = { error: err && err.message === "tool timeout" ? "Tool timed out." : String((err && err.message) || err) };
     }
     // Citation sources (Perplexity pattern): web_search results carry the
     // numbered sources answers cite as [n]. Collect them in chronological
@@ -826,6 +826,12 @@ export function summariseTool(name, args, result) {
   // GitHub / Wolfram MCP results are plain text (already capped); echo a
   // short tail so a model that goes silent after the call still shows something.
   if (name.startsWith("gh_") || name.startsWith("wf_")) return typeof result === "string" ? result.slice(0, 300) : "";
+  if (name === "run_command") {
+    const cmd = String(result.command || (args && args.command) || "").slice(0, 120);
+    const bytes = String(result.stdout || "").length + String(result.stderr || "").length;
+    const status = result.exit_code ? `exited ${result.exit_code}` : "succeeded";
+    return `Ran \`${cmd}\` (${status}${bytes ? `, ${bytes} chars of output` : ""}).`;
+  }
   if (name === "web_search" && Array.isArray(result.results)) {
     const lines = result.results.slice(0, 4).map((r, i) =>
       `${i + 1}. [${r.title}](${r.url})${r.lastEdited ? ` (${r.lastEdited})` : ""} — ${(r.snippet || "").slice(0, 160)}`

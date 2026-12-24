@@ -4,6 +4,7 @@
 
 import { styleText, getTerminalColorMode, parseColor, visibleWidth } from "@earendil-works/pi-tui";
 import { ICONS } from "./icons.js";
+import { POWERLINE, POWERLINE_STYLES } from "./powerline.js";
 import { highlightLines } from "./highlight.js";
 
 // Tokens copied from FreeChat's css/styles.css [data-theme] blocks. Dark
@@ -245,12 +246,28 @@ const CODEBG = {
 export const T = {};
 let currentPalette = PALETTES.midnight;
 let iconsEnabled = true;
+let powerlineEnabled = true;
+let activePowerlineStyle = "angled";
 
 export function setIcons(on) {
   iconsEnabled = on !== false;
 }
 export function iconsOn() {
   return iconsEnabled;
+}
+export function setPowerline(on) {
+  powerlineEnabled = on !== false;
+}
+export function powerlineOn() {
+  return powerlineEnabled;
+}
+export function setPowerlineStyle(style) {
+  const next = String(style || "").toLowerCase();
+  activePowerlineStyle = POWERLINE_STYLES[next] ? next : "angled";
+  return activePowerlineStyle;
+}
+export function powerlineStyle() {
+  return activePowerlineStyle;
 }
 
 function st(text, opts) {
@@ -291,6 +308,61 @@ export function applyTheme(name) {
   T.str = (s) => st(s, fg(syn.str));
   T.num = (s) => st(s, fg(syn.num));
   T.fn = (s) => st(s, fg(syn.fn));
+  // Powerline glyphs (U+E0B0 arrows and friends) are their own set, toggled
+  // separately from Nerd Font icons. A bar renders colored labels joined by
+  // seamless arrows; with powerline off it falls back to colored middot text.
+  const tones = {
+    accent: { bg: p.accent, fg: p.paper },
+    surface: { bg: p.surface, fg: p.ink },
+    card: { bg: p.userCard, fg: p.ink },
+    ok: { bg: p.ok, fg: p.paper },
+    warn: { bg: p.warn, fg: p.paper },
+    err: { bg: p.err, fg: p.paper },
+    muted: { bg: p.line, fg: p.inkSoft },
+  };
+  const plain = {
+    accent: T.accent,
+    surface: T.ink,
+    card: T.ink,
+    ok: T.ok,
+    warn: T.warn,
+    err: T.err,
+    muted: T.muted,
+  };
+  T.powerline = (name, color) => {
+    if (!powerlineEnabled) return "";
+    const glyph = POWERLINE[name] || "";
+    return glyph && color ? color(glyph) : glyph;
+  };
+  T.powerlineBar = (segments) => {
+    const list = (segments || []).filter((s) => s && s.text);
+    if (!list.length) return "";
+    if (!powerlineEnabled) {
+      return list.map((s) => (plain[s.tone] || T.ink)(s.text)).join(T.muted(" · "));
+    }
+    const style = POWERLINE_STYLES[activePowerlineStyle] || POWERLINE_STYLES.angled;
+    const out = [];
+    for (let i = 0; i < list.length; i++) {
+      const seg = list[i];
+      const cur = tones[seg.tone] || tones.surface;
+      const next = list[i + 1] ? tones[list[i + 1].tone] || tones.surface : null;
+      out.push(
+        st(" " + seg.text + " ", {
+          fg: parseColor(cur.fg),
+          bg: parseColor(cur.bg),
+          bold: seg.bold !== false,
+        })
+      );
+      if (!next) {
+        if (style.glyph) out.push(st(style.glyph, { fg: parseColor(cur.bg) }));
+      } else if (next.bg === cur.bg) {
+        if (style.thin) out.push(st(style.thin, { fg: parseColor(cur.fg), bg: parseColor(cur.bg) }));
+      } else if (style.glyph) {
+        out.push(st(style.glyph, { fg: parseColor(cur.bg), bg: parseColor(next.bg) }));
+      }
+    }
+    return out.join("");
+  };
   // Nerd Font glyphs live in the Private Use Area; without a patched font they
   // render as boxes, so omit them entirely when icons are off. Standard Unicode
   // (chevron ▾, caret ▌, bar ▏, bullets) needs no nerd font and always stays.

@@ -27,10 +27,13 @@ export const DEFAULT_CONFIG = {
   github: { token: "", readonly: true },
   settings: {
     theme: "midnight",
+    showBanner: true,
     showReasoning: true,
     showPaid: false,
     hideKeyedNoKey: true,
     icons: true,
+    powerline: true,
+    powerlineStyle: "angled",
     effort: "",
     gateway: "",
     model: "",

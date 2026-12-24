@@ -1,7 +1,6 @@
 #!/data/data/com.termux/files/usr/bin/env bash
-# Install FreeChat TUI: put a `freechat-tui` launcher on PATH so it runs from
-# any directory. Re-run this after moving the checkout (the repo path is baked
-# into the launcher).
+# Install FreeChat TUI: copy the app into a self-contained directory and put a
+# `freechat-tui` launcher on PATH. The checkout can be moved or deleted after.
 set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -16,17 +15,34 @@ if [ ! -d "$REPO/node_modules/@earendil-works/pi-tui" ]; then
   ( cd "$REPO" && npm install --omit=dev --no-audit --no-fund )
 fi
 
-BIN="${PREFIX:-$HOME/.local}/bin"
-mkdir -p "$BIN"
-DEST="$BIN/freechat-tui"
+PREFIX_ROOT="${PREFIX:-$HOME/.local}"
+BIN="$PREFIX_ROOT/bin"
+APP_DIR="$PREFIX_ROOT/lib/freechat-tui"
+mkdir -p "$BIN" "$(dirname "$APP_DIR")"
 
+STAGE="${APP_DIR}.new.$$"
+trap 'rm -rf "$STAGE"' EXIT
+rm -rf "$STAGE"
+mkdir -p "$STAGE"
+cp -R "$REPO/src" "$STAGE/src"
+cp -R "$REPO/bin" "$STAGE/bin"
+cp -R "$REPO/node_modules" "$STAGE/node_modules"
+for f in package.json package-lock.json LICENSE README.md; do
+  [ -f "$REPO/$f" ] && cp "$REPO/$f" "$STAGE/$f"
+done
+rm -rf "$APP_DIR"
+mv "$STAGE" "$APP_DIR"
+trap - EXIT
+
+DEST="$BIN/freechat-tui"
 cat > "$DEST" <<EOF
 #!/data/data/com.termux/files/usr/bin/env bash
-exec node "$REPO/src/index.js" "\$@"
+exec node "$APP_DIR/src/index.js" "\$@"
 EOF
 chmod +x "$DEST"
 
 echo "Installed: $DEST"
+echo "App: $APP_DIR"
 echo "Run: freechat-tui"
 case ":$PATH:" in
   *":$BIN:"*) ;;

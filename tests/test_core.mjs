@@ -18,11 +18,12 @@ import * as store from "../src/store.js";
 import * as suggestions from "../src/suggestions.js";
 import * as githubMcp from "../src/github-mcp.js";
 import * as wolframMcp from "../src/wolfram-mcp.js";
+import { setRunCommandApproval } from "../src/run-command.js";
 import { extractMcpMessage, extractToolText } from "../src/mcp.js";
 import { fmtK, exportChatJson, App } from "../src/app.js";
 import { MessageView, LineView, SearchPicker, Panel, HelpDialog, ChatSidebar, transformTaskLists, WelcomeView } from "../src/components.js";
 import { highlightLines } from "../src/highlight.js";
-import { THEME_NAMES } from "../src/theme.js";
+import { T, THEME_NAMES, setIcons, setPowerline, powerlineOn, setPowerlineStyle, powerlineStyle } from "../src/theme.js";
 import { visibleWidth } from "@earendil-works/pi-tui";
 
 let passed = 0;
@@ -406,9 +407,17 @@ check(
   })()
 );
 check(
+  "narration detector catches promised inspect/test/run work",
+  chatApi.looksLikeNarrationOnly("I'll test it by inspecting the current working directory and listing its contents.") &&
+    chatApi.looksLikeNarrationOnly("Let me run the tests now.") &&
+    !chatApi.looksLikeNarrationOnly("Let me explain how this works.")
+);
+check(
   "summariseTool shapes",
   chatApi.summariseTool("get_time", {}, { datetime: "9:00 PM", timezone: "UTC", utc_offset: "+0" }).includes("Time in") &&
     chatApi.summariseTool("web_search", {}, { query: "q", results: [{ title: "T", url: "https://e.com", snippet: "S" }] }).includes('Search results for "q"') &&
+    chatApi.summariseTool("run_command", {}, { command: "cat Makefile", exit_code: 0, stdout: "RAW SECRET OUTPUT", stderr: "" }).includes("cat Makefile") &&
+    !chatApi.summariseTool("run_command", {}, { command: "cat Makefile", exit_code: 0, stdout: "RAW SECRET OUTPUT", stderr: "" }).includes("RAW SECRET OUTPUT") &&
     chatApi.summariseTool("get_weather", {}, { error: "nope" }) === ""
 );
 check(
@@ -457,6 +466,29 @@ check(
   check("fetch_url extracts readable text", f.title === "Page" && f.text.includes("Hello world") && !f.text.includes("bad()"));
   const badUrl = await core.runTool("fetch_url", { url: "ftp://x" });
   check("fetch_url rejects non-http schemes", !!badUrl.error);
+}
+{
+  check("run_command is in the TUI tool list", core.TOOLS.some((t) => t.function.name === "run_command"));
+  const r = await core.runTool("run_command", { command: "printf hello" });
+  check("run_command executes and captures stdout", r.exit_code === 0 && r.stdout === "hello" && r.stderr === "");
+  const bad = await core.runTool("run_command", { command: "exit 3" });
+  check("run_command reports nonzero exit", bad.exit_code === 3 && !bad.error);
+  const empty = await core.runTool("run_command", { command: "  " });
+  check("run_command rejects empty commands", !!empty.error);
+  const cwd = await core.runTool("run_command", { command: "pwd", cwd: "~" });
+  check("run_command expands home cwd", cwd.exit_code === 0 && cwd.stdout.trim() === process.env.HOME);
+  const missing = await core.runTool("run_command", { command: "pwd", cwd: path.join(tmpRoot, "nope") });
+  check("run_command rejects missing cwd", !!missing.error && /Directory not found/.test(missing.error));
+  const timed = await core.runTool("run_command", { command: "sleep 2", timeout_ms: 500 });
+  check("run_command times out", !!timed.error && /timed out/.test(timed.error));
+  let asked = "";
+  setRunCommandApproval(async (cmd) => {
+    asked = cmd;
+    return false;
+  });
+  const denied = await core.runTool("run_command", { command: "printf nope" });
+  check("run_command asks approval and respects denial", asked === "printf nope" && !!denied.error && /cancelled/i.test(denied.error) && !denied.stdout);
+  setRunCommandApproval(null);
 }
 check("unknown tool returns an error", (await core.runTool("nope", {})).error?.includes("Unknown tool"));
 
@@ -535,12 +567,15 @@ check(
 
 {
   const cfg = store.loadConfig();
-  check("config defaults: free-only listing, paid off", cfg.settings.showPaid === false && cfg.settings.showReasoning === true);
+  check("config defaults: banner/powerline on, angled style, free-only listing, paid off", cfg.settings.showBanner === true && cfg.settings.powerline === true && cfg.settings.powerlineStyle === "angled" && cfg.settings.showPaid === false && cfg.settings.showReasoning === true);
   cfg.keys.nvidia = "nvapi-test";
   cfg.settings.showPaid = true;
+  cfg.settings.showBanner = false;
+  cfg.settings.powerline = false;
+  cfg.settings.powerlineStyle = "round";
   store.saveConfig(cfg);
   const again = store.loadConfig();
-  check("config round-trips", again.keys.nvidia === "nvapi-test" && again.settings.showPaid === true);
+  check("config round-trips", again.keys.nvidia === "nvapi-test" && again.settings.showPaid === true && again.settings.showBanner === false && again.settings.powerline === false && again.settings.powerlineStyle === "round");
   const mode = fs.statSync(path.join(store.configDir(), "config.json")).mode & 0o777;
   check("config file is 0600 (keys)", mode === 0o600, String(mode.toString(8)));
 
@@ -686,7 +721,12 @@ function linesFit(lines, width) {
   check("WelcomeView handles a not-yet-resolved model", empty.render(60).join("\n").includes("Picking a free model"));
   const s = new WelcomeView({ getModelLabel: () => "m", fresh: false, getSuggestions: () => [{ label: "Weather in Manila?", prompt: "x", cat: "weather" }] });
   const st = s.render(60).join("\n");
-  check("WelcomeView lists starter prompts, compact when not fresh", st.includes("Weather in Manila?") && st.includes("Starter prompts") && !st.includes("| __| _ ___ ___"));
+  check("WelcomeView keeps the banner + starter prompts when not fresh", st.includes("Weather in Manila?") && st.includes("Starter prompts") && st.includes("| __| _ ___ ___"));
+  const off = new WelcomeView({ getModelLabel: () => "m", fresh: false, showBanner: false, getSuggestions: () => [{ label: "Weather in Manila?", prompt: "x", cat: "weather" }] });
+  const ot = off.render(60).join("\n");
+  check("WelcomeView hides the banner when showBanner is off", !ot.includes("| __| _ ___ ___") && !ot.includes("FreeChat TUI") && ot.includes("Get started"));
+  s.setShowBanner(false);
+  check("WelcomeView setShowBanner invalidates the banner", !s.render(60).join("\n").includes("| __| _ ___ ___"));
 }
 }
 {
@@ -753,6 +793,31 @@ for (const k of Object.keys(process.env)) {
   app.cfg.settings.showPaid = false;
   app.applyModels();
 
+  // welcome banner: on by default, toggleable from settings
+  app.rebuildTranscript();
+  check("App: empty chat welcome shows the ASCII banner", !!app.welcomeView && app.welcomeView.render(60).join("\n").includes("| __| _ ___ ___"));
+  app.onSettingChanged("showBanner", "off");
+  check("App: ASCII banner setting turns the banner off", app.cfg.settings.showBanner === false && !app.welcomeView.render(60).join("\n").includes("| __| _ ___ ___"));
+  app.onSettingChanged("showBanner", "on");
+  check("App: ASCII banner setting turns the banner back on", app.welcomeView.render(60).join("\n").includes("| __| _ ___ ___"));
+
+  // powerline glyphs: separate toggle from Nerd Font icons
+  check("App: header + status use Powerline arrows by default", app.headerLine().includes("\ue0b0") && app.statusLine().includes("\ue0b0"));
+  app.onSettingChanged("powerline", "off");
+  check("App: powerline off drops arrows but keeps Nerd Font icons", app.cfg.settings.powerline === false && !app.headerLine().includes("\ue0b0") && !app.statusLine().includes("\ue0b0") && app.headerLine().includes("\uf544"));
+  app.onSettingChanged("powerline", "on");
+  check("App: powerline setting turns arrows back on", app.headerLine().includes("\ue0b0") && app.statusLine().includes("\ue0b0"));
+
+  // powerline styles: round / slant / flat / etc.
+  app.onSettingChanged("powerlineStyle", "round");
+  check("App: round Powerline style renders rounded separators", app.cfg.settings.powerlineStyle === "round" && app.headerLine().includes("\ue0b4") && !app.headerLine().includes("\ue0b0"));
+  app.onSettingChanged("powerlineStyle", "slant");
+  check("App: slant Powerline style renders slanted separators", app.headerLine().includes("\ue0b8"));
+  app.onSettingChanged("powerlineStyle", "flat");
+  check("App: flat Powerline style drops separator glyphs", !app.headerLine().includes("\ue0b0") && !app.headerLine().includes("\ue0b4") && !app.headerLine().includes("\ue0b8") && app.headerLine().includes("FreeChat TUI"));
+  app.onSettingChanged("powerlineStyle", "angled");
+  check("App: Powerline style resets to angled", app.headerLine().includes("\ue0b0") && app.cfg.settings.powerlineStyle === "angled");
+
   // delete last turn + undo
   const chat = app.currentChat(true);
   chat.messages.push({ role: "user", content: "hi" }, { role: "assistant", content: "hello" });
@@ -772,6 +837,7 @@ for (const k of Object.keys(process.env)) {
   app.newChat(true);
   const secretChat = app.currentChat(false);
   check("App: temporary chat is flagged secret", secretChat.secret === true);
+  check("App: temporary new chat also shows the welcome banner", !!app.welcomeView && app.welcomeView.render(60).join("\n").includes("| __| _ ___ ___"));
   app.switchChat(first.id);
 
   // effort resets when switching to a model without that level
@@ -801,6 +867,25 @@ for (const k of Object.keys(process.env)) {
     "themes: 31 palettes including the ported web themes",
     THEME_NAMES.length === 31 && ["gruvbox-light", "catppuccin-latte", "ayu-dark", "material-dark", "one-dark", "palenight", "solar-dark", "ayu-light"].every((n) => THEME_NAMES.includes(n))
   );
+  const segs = [{ text: "A", tone: "accent" }, { text: "B", tone: "surface" }];
+  setIcons(false);
+  setPowerline(true);
+  const bar = T.powerlineBar(segs);
+  check("powerline glyphs stay on when Nerd Font icons are off", powerlineOn() === true && T.icon("robot") === "" && bar.includes("\ue0b0") && bar.includes("A") && bar.includes("B"));
+  setIcons(true);
+  setPowerline(false);
+  const flat = T.powerlineBar(segs);
+  check("powerline toggle is independent of Nerd Font icons", T.icon("robot") === "\uf544" && !flat.includes("\ue0b0") && flat.includes("·"));
+  setPowerline(true);
+  setPowerlineStyle("round");
+  check("powerline round style uses rounded separators", T.powerlineBar(segs).includes("\ue0b4"));
+  setPowerlineStyle("slant");
+  check("powerline slant style uses slanted separators", T.powerlineBar(segs).includes("\ue0b8"));
+  setPowerlineStyle("flat");
+  const flatStyle = T.powerlineBar(segs);
+  check("powerline flat style drops separator glyphs", !flatStyle.includes("\ue0b0") && !flatStyle.includes("\ue0b4") && !flatStyle.includes("\ue0b8") && flatStyle.includes("A") && flatStyle.includes("B"));
+  setPowerlineStyle("angled");
+  check("powerline style getter tracks selection", powerlineStyle() === "angled");
 }
 
 // ── 10. syntax highlighter ────────────────────────────────────────────────

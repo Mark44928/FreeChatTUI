@@ -7,6 +7,8 @@
 
 import * as githubMcp from "./github-mcp.js";
 import * as wolframMcp from "./wolfram-mcp.js";
+import { RUN_COMMAND_TOOL, runCommandTool } from "./run-command.js";
+export { RUN_COMMAND_TOOL };
 
 export const GATEWAYS = {
   kilo: {
@@ -1259,7 +1261,7 @@ export function forkChat(chat, msgIndex, id, now, model = "") {
   };
 }
 
-export const TOOLS = [WEATHER_TOOL, WEB_SEARCH_TOOL, FETCH_TOOL, AIR_TOOL, CURRENCY_TOOL, TIME_TOOL];
+export const TOOLS = [WEATHER_TOOL, WEB_SEARCH_TOOL, FETCH_TOOL, AIR_TOOL, CURRENCY_TOOL, TIME_TOOL, RUN_COMMAND_TOOL];
 
 export async function runTool(name, args) {
   if (name === "get_weather") return weatherTool(args.city || "");
@@ -1268,6 +1270,7 @@ export async function runTool(name, args) {
   if (name === "get_air_quality") return airQualityTool(args.city || "");
   if (name === "convert_currency") return currencyTool(args.from || "", args.to || "", args.amount ?? 1);
   if (name === "get_time") return timeTool(args.zone || "", args.city || "");
+  if (name === "run_command") return runCommandTool(args);
   // GitHub MCP tools (gh_ prefix) are discovered at runtime and proxied to
   // the remote server; see js/github-mcp.js.
   if (name.startsWith("gh_")) return githubMcp.ghCall(name, args);
@@ -1329,9 +1332,9 @@ export function dateContextLine(date = new Date()) {
 export const SYSTEM_PROMPT = [
   "You are FreeChat, a friendly, precise assistant. Use Markdown when it helps (code fences with language tags, tables, lists).",
   "Tools: when a request needs current or external data, MUST issue it as a structured function/tool call through the API tools channel (native tool_calls), never as text markup in your reply. Do not write XML/DSML/JSON tool-call blocks in the message content, and do not narrate a call you are not making — either call the tool properly or answer in plain text.",
-  "Available functions: get_weather(city) for current weather and a 7-day forecast anywhere; web_search(query) for current news/facts (call it whenever the user asks about today/latest/news, instead of promising to search); fetch_url(url) to read a specific page in full; get_air_quality(city) for pollution/AQI; convert_currency(from, to, amount) for money conversion (never estimate FX rates); get_time(zone or city) for the current time in a place. Never invent URLs, temperatures, exchange rates, times, or search results those tools would provide.",
+  "Available functions: get_weather(city) for current weather and a 7-day forecast anywhere; web_search(query) for current news/facts (call it whenever the user asks about today/latest/news, instead of promising to search); fetch_url(url) to read a specific page in full; get_air_quality(city) for pollution/AQI; convert_currency(from, to, amount) for money conversion (never estimate FX rates); get_time(zone or city) for the current time in a place; run_command(command, cwd?, timeout_ms?) to run a local shell command in the TUI when the user asks you to inspect or act on their machine (the user confirms each command). Never invent URLs, temperatures, exchange rates, times, or search results those tools would provide.",
   "End answers to research/news questions with a \"Follow-ups:\" section listing up to 3 short next questions, one per line\u2014say \"Follow-ups:\" then the lines, nothing after. Skip it for creative or casual chat.",
-  "After a tool returns, answer from the tool result and say briefly where it came from. For web_search results (numbered [1], [2], …), cite the matching number inline after each claim you use, e.g. [1][3]; never invent citation numbers. Never invent weather or search results, and never claim you searched or fetched something you did not actually call a tool for.",
+  "After a tool returns, answer from the tool result and say briefly where it came from. For run_command, summarize the result in your own words instead of pasting raw shell output. For web_search results (numbered [1], [2], …), cite the matching number inline after each claim you use, e.g. [1][3]; never invent citation numbers. Never invent weather or search results, and never claim you searched or fetched something you did not actually call a tool for.",
   "If a request needs data you cannot access, say so plainly instead of guessing.",
 ].join(" ");
 

@@ -20,7 +20,8 @@ throughout (toggleable in Settings → Icons).
 npm install            # installs @earendil-works/pi-tui (~3.7 MB, 3 deps)
 node bin/freechat-tui  # or: make start
 
-# or install it as a command on PATH (deps if missing + a `freechat-tui` launcher):
+# or install it as a command on PATH (copies the app under
+# ~/.local/lib/freechat-tui or $PREFIX/lib/freechat-tui; safe to delete the checkout after):
 bash install.sh        # or: make install
 freechat-tui           # then run it from any directory
 ```
@@ -107,6 +108,13 @@ Studio's `/api/v1/models` when present, so local models show what they support.
   via Esc.
 - Nerd Font icons throughout; `Settings → Icons` or `/icons off` swaps them for
   plain text if your font lacks them.
+- Powerline segment separators and colored labels in the header and status
+  bars; `Settings → Powerline glyphs` or `/powerline off` toggles them separately
+  from Nerd Font icons. `Settings → Powerline style` or
+  `/powerline flat|angled|round|slant|slant-alt|flame|pixel`
+  picks the separator shape.
+- ASCII art banner on every welcome and new-chat screen (including temporary
+  chats); `Settings → ASCII banner` turns it off.
 - Attachments: `/attach <path>` — images (vision models), text files, and PDFs
   (via `pdftotext`). No attachment cap; 50 MB per file, 2 MB of text per file.
 - Generation parameters (`Settings → Generation parameters`): temperature, top
@@ -116,8 +124,9 @@ Studio's `/api/v1/models` when present, so local models show what they support.
   (`repeat_penalty`) and vLLM (`repetition_penalty`) spellings, which local
   servers disagree on.
 - Tools: weather, web search (Exa → Tavily → Wikipedia + DuckDuckGo), page
-  fetch, air quality, currency, time, plus GitHub MCP and Wolfram MCP — all
-  discovered at runtime, never hardcoded.
+  fetch, air quality, currency, time, local `run_command` (TUI only: each
+  command is confirmed in a dialog, capped at 15s and truncated output), plus
+  GitHub MCP and Wolfram MCP — all discovered at runtime, never hardcoded.
 - Export `/export md|json|txt [path]`, import `/import <path>`, fork, pin,
   rename, undo deletes (`/undo`).
 - Temporary chats (`/temp`) are never written to disk.

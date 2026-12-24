@@ -55,9 +55,9 @@ export function transformTaskLists(markdown) {
 
 // Empty-chat onboarding: a friendly orientation plus a few rolled starter
 // prompts, so a new (or reopened blank) chat is never an empty void.
-// Big figlet wordmark shown on the first-run welcome (figlet -f small FreeChat).
-// Rendered only when the terminal is wide enough; narrower screens get the
-// text title instead.
+// Big figlet wordmark shown on the welcome/new-chat screen (figlet -f small
+// FreeChat); Settings -> ASCII banner turns it off. Narrow terminals get the
+// text title instead so every line still fits.
 export const BANNER = [
   " ___             ___ _         _",
   "| __| _ ___ ___ / __| |_  __ _| |_",
@@ -71,8 +71,15 @@ export class WelcomeView {
     this.getModelLabel = opts.getModelLabel || (() => "");
     this.getSuggestions = opts.getSuggestions || (() => []);
     this.fresh = opts.fresh !== false;
+    this.showBanner = opts.showBanner !== false;
     this.cached = null;
     this.cachedWidth = 0;
+  }
+  setShowBanner(on) {
+    if (on !== this.showBanner) {
+      this.showBanner = on;
+      this.cached = null;
+    }
   }
   invalidate() {
     this.cached = null;
@@ -82,13 +89,15 @@ export class WelcomeView {
     const model = this.getModelLabel();
     const sugs = this.getSuggestions() || [];
     const rows = [];
-    if (this.fresh) {
+    if (this.showBanner) {
       if (width >= BANNER_WIDTH) {
         for (const line of BANNER) rows.push(T.accent(line));
       } else {
         rows.push(T.iconGap("wordmark", T.accent) + T.bold(T.accent("FreeChat TUI")));
       }
       rows.push("");
+    }
+    if (this.fresh) {
       rows.push(T.ink("A free-model AI chat client in your terminal — no account, no tracking."));
       rows.push("");
       rows.push(model ? T.muted("Your model is ready: ") + T.accent(model) : T.muted("Picking a free model…"));
@@ -480,7 +489,7 @@ export class HelpDialog extends Container {
           row("bulb", "Ctrl+O", "starter prompts (ready-made questions)"),
           row("terminal", "Ctrl+P", "command palette"),
           row("bolt", "Ctrl+E", "reasoning effort"),
-          row("cog", "Ctrl+S", "settings (keys, icons, GitHub MCP, instructions)"),
+          row("cog", "Ctrl+S", "settings (keys, icons, powerline, GitHub MCP, instructions)"),
           row("paint", "Ctrl+T", "choose theme (live preview)"),
           row("refresh", "Ctrl+R", "regenerate last reply"),
           row("power", "Ctrl+C", "stop streaming, or quit when idle"),
@@ -493,7 +502,7 @@ export class HelpDialog extends Container {
           T.muted("  /detach  /effort <level>  /export md|json|txt [path]  /import <path>"),
           T.muted("  /fork  /rename <title>  /pin  /retry  /edit  /del  /clear  /undo"),
           T.muted("  /clearall  delete every saved chat (secret chats stay)"),
-          T.muted("  /reasoning  /icons on|off  /theme <name> (" + THEME_HINT() + ")  /refresh  /help  /quit"),
+          T.muted("  /reasoning  /icons on|off  /powerline on|off|<style>  /theme <name> (" + THEME_HINT() + ")  /refresh  /help  /quit"),
         ].join("\n"),
         1,
         0
