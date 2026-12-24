@@ -37,8 +37,9 @@ import {
   setIcons,
   setPowerline,
   setPowerlineStyle,
+  setPowerlineCap,
 } from "./theme.js";
-import { POWERLINE_STYLE_NAMES } from "./powerline.js";
+import { POWERLINE_STYLE_NAMES, POWERLINE_CAP_NAMES } from "./powerline.js";
 import {
   MessageView,
   LineView,
@@ -195,6 +196,7 @@ export class App {
     setIcons(this.cfg.settings.icons !== false);
     setPowerline(this.cfg.settings.powerline !== false);
     this.cfg.settings.powerlineStyle = setPowerlineStyle(this.cfg.settings.powerlineStyle || "angled");
+    this.cfg.settings.powerlineCap = setPowerlineCap(this.cfg.settings.powerlineCap || "match");
     const ghToken = this.cfg.github.token || store.envGithubToken();
     if (ghToken) githubMcp.ghSetToken(ghToken);
     githubMcp.ghSetReadonly(this.cfg.github.readonly !== false);
@@ -762,6 +764,13 @@ export class App {
         description: "Separator shape: flat blocks, angled arrows, round, slant, slant-alt, flame, or pixel.",
       },
       {
+        id: "powerlineCap",
+        label: `${T.iconGap("terminal", T.accent)}Powerline cap`,
+        currentValue: this.cfg.settings.powerlineCap || "match",
+        values: POWERLINE_CAP_NAMES,
+        description: "Right end cap shape; match follows the separator style, flat drops it.",
+      },
+      {
         id: "maxTokens",
         label: `${T.iconGap("db", T.accent)}Max output tokens`,
         currentValue: this.cfg.settings.maxTokens > 0 ? String(this.cfg.settings.maxTokens) : "auto",
@@ -1085,6 +1094,9 @@ export class App {
         break;
       case "powerlineStyle":
         this.applyPowerlineStyle(value);
+        break;
+      case "powerlineCap":
+        this.applyPowerlineCap(value);
         break;
       case "maxTokens":
         this.cfg.settings.maxTokens = value === "auto" ? 0 : Number(value) || 0;
@@ -1938,8 +1950,12 @@ export class App {
         const v = rest.toLowerCase();
         if (!rest) this.applyPowerline(this.cfg.settings.powerline === false);
         else if (v === "on" || v === "off") this.applyPowerline(v === "on");
-        else if (!this.applyPowerlineStyle(v)) {
-          this.notify("Usage: /powerline on|off|" + POWERLINE_STYLE_NAMES.join("|"), "warn", 6000);
+        else if (v.startsWith("cap ")) {
+          if (!this.applyPowerlineCap(v.slice(4).trim())) {
+            this.notify("Usage: /powerline cap " + POWERLINE_CAP_NAMES.join("|"), "warn", 6000);
+          }
+        } else if (!this.applyPowerlineStyle(v)) {
+          this.notify("Usage: /powerline on|off|cap <style>|" + POWERLINE_STYLE_NAMES.join("|"), "warn", 6000);
         }
         return true;
       }
@@ -2135,6 +2151,19 @@ export class App {
     store.saveConfig(this.cfg);
     this.invalidateAll();
     this.notify(`Powerline style: ${next}`, "info", 1800);
+    return true;
+  }
+
+  applyPowerlineCap(cap) {
+    const next = String(cap || "").toLowerCase();
+    if (!POWERLINE_CAP_NAMES.includes(next)) return false;
+    this.cfg.settings.powerlineCap = next;
+    this.cfg.settings.powerline = true;
+    setPowerline(true);
+    setPowerlineCap(next);
+    store.saveConfig(this.cfg);
+    this.invalidateAll();
+    this.notify(`Powerline cap: ${next}`, "info", 1800);
     return true;
   }
 

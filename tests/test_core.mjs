@@ -23,7 +23,7 @@ import { extractMcpMessage, extractToolText } from "../src/mcp.js";
 import { fmtK, exportChatJson, App } from "../src/app.js";
 import { MessageView, LineView, SearchPicker, Panel, HelpDialog, ChatSidebar, transformTaskLists, WelcomeView } from "../src/components.js";
 import { highlightLines } from "../src/highlight.js";
-import { T, THEME_NAMES, setIcons, setPowerline, powerlineOn, setPowerlineStyle, powerlineStyle } from "../src/theme.js";
+import { T, THEME_NAMES, setIcons, setPowerline, powerlineOn, setPowerlineStyle, powerlineStyle, setPowerlineCap, powerlineCap } from "../src/theme.js";
 import { visibleWidth } from "@earendil-works/pi-tui";
 
 let passed = 0;
@@ -567,15 +567,16 @@ check(
 
 {
   const cfg = store.loadConfig();
-  check("config defaults: banner/powerline on, angled style, free-only listing, paid off", cfg.settings.showBanner === true && cfg.settings.powerline === true && cfg.settings.powerlineStyle === "angled" && cfg.settings.showPaid === false && cfg.settings.showReasoning === true);
+  check("config defaults: banner/powerline on, angled style + match cap, free-only listing, paid off", cfg.settings.showBanner === true && cfg.settings.powerline === true && cfg.settings.powerlineStyle === "angled" && cfg.settings.powerlineCap === "match" && cfg.settings.showPaid === false && cfg.settings.showReasoning === true);
   cfg.keys.nvidia = "nvapi-test";
   cfg.settings.showPaid = true;
   cfg.settings.showBanner = false;
   cfg.settings.powerline = false;
   cfg.settings.powerlineStyle = "round";
+  cfg.settings.powerlineCap = "slant";
   store.saveConfig(cfg);
   const again = store.loadConfig();
-  check("config round-trips", again.keys.nvidia === "nvapi-test" && again.settings.showPaid === true && again.settings.showBanner === false && again.settings.powerline === false && again.settings.powerlineStyle === "round");
+  check("config round-trips", again.keys.nvidia === "nvapi-test" && again.settings.showPaid === true && again.settings.showBanner === false && again.settings.powerline === false && again.settings.powerlineStyle === "round" && again.settings.powerlineCap === "slant");
   const mode = fs.statSync(path.join(store.configDir(), "config.json")).mode & 0o777;
   check("config file is 0600 (keys)", mode === 0o600, String(mode.toString(8)));
 
@@ -817,6 +818,12 @@ for (const k of Object.keys(process.env)) {
   check("App: flat Powerline style drops separator glyphs", !app.headerLine().includes("\ue0b0") && !app.headerLine().includes("\ue0b4") && !app.headerLine().includes("\ue0b8") && app.headerLine().includes("FreeChat TUI"));
   app.onSettingChanged("powerlineStyle", "angled");
   check("App: Powerline style resets to angled", app.headerLine().includes("\ue0b0") && app.cfg.settings.powerlineStyle === "angled");
+  app.onSettingChanged("powerlineStyle", "slant");
+  app.onSettingChanged("powerlineCap", "round");
+  check("App: cap can differ from separator style", app.cfg.settings.powerlineCap === "round" && app.headerLine().includes("\ue0b8") && app.headerLine().includes("\ue0b4"));
+  app.onSettingChanged("powerlineCap", "match");
+  app.onSettingChanged("powerlineStyle", "angled");
+  check("App: Powerline cap resets to match", app.cfg.settings.powerlineCap === "match" && app.headerLine().includes("\ue0b0"));
 
   // delete last turn + undo
   const chat = app.currentChat(true);
@@ -878,14 +885,29 @@ for (const k of Object.keys(process.env)) {
   check("powerline toggle is independent of Nerd Font icons", T.icon("robot") === "\uf544" && !flat.includes("\ue0b0") && flat.includes("·"));
   setPowerline(true);
   setPowerlineStyle("round");
-  check("powerline round style uses rounded separators", T.powerlineBar(segs).includes("\ue0b4"));
+  const roundBar = T.powerlineBar(segs);
+  check("powerline round style uses rounded separators + right cap", !roundBar.includes("\ue0b6") && roundBar.includes("\ue0b4"));
   setPowerlineStyle("slant");
-  check("powerline slant style uses slanted separators", T.powerlineBar(segs).includes("\ue0b8"));
+  const slantBar = T.powerlineBar(segs);
+  check("powerline slant style uses slanted separators + right cap", !slantBar.includes("\ue0ba") && slantBar.includes("\ue0b8"));
   setPowerlineStyle("flat");
   const flatStyle = T.powerlineBar(segs);
   check("powerline flat style drops separator glyphs", !flatStyle.includes("\ue0b0") && !flatStyle.includes("\ue0b4") && !flatStyle.includes("\ue0b8") && flatStyle.includes("A") && flatStyle.includes("B"));
   setPowerlineStyle("angled");
-  check("powerline style getter tracks selection", powerlineStyle() === "angled");
+  const angledBar = T.powerlineBar(segs);
+  check("powerline angled right cap closes the bar", !angledBar.includes("\ue0b2") && angledBar.includes("\ue0b0") && powerlineStyle() === "angled");
+  setPowerlineStyle("slant");
+  setPowerlineCap("round");
+  const mixed = T.powerlineBar([{ text: "A", tone: "accent" }]);
+  check("powerline cap can differ from separator style", mixed.includes("\ue0b4") && !mixed.includes("\ue0b8") && powerlineCap() === "round");
+  setPowerlineCap("match");
+  const matched = T.powerlineBar([{ text: "A", tone: "accent" }]);
+  check("powerline match cap follows separator style", matched.includes("\ue0b8") && !matched.includes("\ue0b4"));
+  setPowerlineCap("flat");
+  const noCap = T.powerlineBar([{ text: "A", tone: "accent" }]);
+  check("powerline flat cap drops right cap", !noCap.includes("\ue0b8") && !noCap.includes("\ue0b4") && noCap.includes("A"));
+  setPowerlineCap("match");
+  setPowerlineStyle("angled");
 }
 
 // ── 10. syntax highlighter ────────────────────────────────────────────────

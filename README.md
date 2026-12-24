@@ -112,7 +112,9 @@ Studio's `/api/v1/models` when present, so local models show what they support.
   bars; `Settings → Powerline glyphs` or `/powerline off` toggles them separately
   from Nerd Font icons. `Settings → Powerline style` or
   `/powerline flat|angled|round|slant|slant-alt|flame|pixel`
-  picks the separator shape.
+  picks the separator shape, and `Settings → Powerline cap` or
+  `/powerline cap match|angled|round|slant|slant-alt|flame|pixel` picks the
+  right end cap independently (for example slant separators with a round cap).
 - ASCII art banner on every welcome and new-chat screen (including temporary
   chats); `Settings → ASCII banner` turns it off.
 - Attachments: `/attach <path>` — images (vision models), text files, and PDFs

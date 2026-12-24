@@ -4,7 +4,7 @@
 
 import { styleText, getTerminalColorMode, parseColor, visibleWidth } from "@earendil-works/pi-tui";
 import { ICONS } from "./icons.js";
-import { POWERLINE, POWERLINE_STYLES } from "./powerline.js";
+import { POWERLINE, POWERLINE_STYLES, POWERLINE_CAP_NAMES } from "./powerline.js";
 import { highlightLines } from "./highlight.js";
 
 // Tokens copied from FreeChat's css/styles.css [data-theme] blocks. Dark
@@ -248,6 +248,7 @@ let currentPalette = PALETTES.midnight;
 let iconsEnabled = true;
 let powerlineEnabled = true;
 let activePowerlineStyle = "angled";
+let activePowerlineCap = "match";
 
 export function setIcons(on) {
   iconsEnabled = on !== false;
@@ -268,6 +269,14 @@ export function setPowerlineStyle(style) {
 }
 export function powerlineStyle() {
   return activePowerlineStyle;
+}
+export function setPowerlineCap(cap) {
+  const next = String(cap || "").toLowerCase();
+  activePowerlineCap = POWERLINE_CAP_NAMES.includes(next) ? next : "match";
+  return activePowerlineCap;
+}
+export function powerlineCap() {
+  return activePowerlineCap;
 }
 
 function st(text, opts) {
@@ -341,6 +350,7 @@ export function applyTheme(name) {
       return list.map((s) => (plain[s.tone] || T.ink)(s.text)).join(T.muted(" · "));
     }
     const style = POWERLINE_STYLES[activePowerlineStyle] || POWERLINE_STYLES.angled;
+    const capStyle = activePowerlineCap === "match" ? style : POWERLINE_STYLES[activePowerlineCap] || style;
     const out = [];
     for (let i = 0; i < list.length; i++) {
       const seg = list[i];
@@ -354,7 +364,7 @@ export function applyTheme(name) {
         })
       );
       if (!next) {
-        if (style.glyph) out.push(st(style.glyph, { fg: parseColor(cur.bg) }));
+        if (capStyle.glyph) out.push(st(capStyle.glyph, { fg: parseColor(cur.bg) }));
       } else if (next.bg === cur.bg) {
         if (style.thin) out.push(st(style.thin, { fg: parseColor(cur.fg), bg: parseColor(cur.bg) }));
       } else if (style.glyph) {

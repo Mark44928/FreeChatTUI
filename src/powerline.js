@@ -32,8 +32,9 @@ export const POWERLINE = {
   pixel: "\ue0c6",
 };
 
-// Right-pointing separator pairs for the bar styles (powerline-extra-symbols
-// and tmux-powerkit conventions). Flat draws straight block edges instead.
+// Right-pointing separators and right end caps for the bar styles
+// (powerline-extra-symbols and tmux-powerkit conventions). Flat draws straight
+// block edges instead.
 export const POWERLINE_STYLES = {
   flat: { glyph: "", thin: "" },
   angled: { glyph: "\ue0b0", thin: "\ue0b1" },
@@ -45,3 +46,4 @@ export const POWERLINE_STYLES = {
 };
 
 export const POWERLINE_STYLE_NAMES = Object.keys(POWERLINE_STYLES);
+export const POWERLINE_CAP_NAMES = ["match", ...POWERLINE_STYLE_NAMES];

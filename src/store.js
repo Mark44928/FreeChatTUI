@@ -34,6 +34,7 @@ export const DEFAULT_CONFIG = {
     icons: true,
     powerline: true,
     powerlineStyle: "angled",
+    powerlineCap: "match",
     effort: "",
     gateway: "",
     model: "",
