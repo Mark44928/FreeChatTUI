@@ -567,16 +567,17 @@ check(
 
 {
   const cfg = store.loadConfig();
-  check("config defaults: banner/powerline on, angled style + match cap, free-only listing, paid off", cfg.settings.showBanner === true && cfg.settings.powerline === true && cfg.settings.powerlineStyle === "angled" && cfg.settings.powerlineCap === "match" && cfg.settings.showPaid === false && cfg.settings.showReasoning === true);
+  check("config defaults: banner/powerline on, angled style + match cap, YOLO off, free-only listing, paid off", cfg.settings.showBanner === true && cfg.settings.powerline === true && cfg.settings.powerlineStyle === "angled" && cfg.settings.powerlineCap === "match" && cfg.settings.yolo === false && cfg.settings.showPaid === false && cfg.settings.showReasoning === true);
   cfg.keys.nvidia = "nvapi-test";
   cfg.settings.showPaid = true;
   cfg.settings.showBanner = false;
   cfg.settings.powerline = false;
   cfg.settings.powerlineStyle = "round";
   cfg.settings.powerlineCap = "slant";
+  cfg.settings.yolo = true;
   store.saveConfig(cfg);
   const again = store.loadConfig();
-  check("config round-trips", again.keys.nvidia === "nvapi-test" && again.settings.showPaid === true && again.settings.showBanner === false && again.settings.powerline === false && again.settings.powerlineStyle === "round" && again.settings.powerlineCap === "slant");
+  check("config round-trips", again.keys.nvidia === "nvapi-test" && again.settings.showPaid === true && again.settings.showBanner === false && again.settings.powerline === false && again.settings.powerlineStyle === "round" && again.settings.powerlineCap === "slant" && again.settings.yolo === true);
   const mode = fs.statSync(path.join(store.configDir(), "config.json")).mode & 0o777;
   check("config file is 0600 (keys)", mode === 0o600, String(mode.toString(8)));
 
@@ -825,6 +826,14 @@ for (const k of Object.keys(process.env)) {
   app.onSettingChanged("powerlineStyle", "angled");
   check("App: Powerline cap resets to match", app.cfg.settings.powerlineCap === "match" && app.headerLine().includes("\ue0b0"));
 
+  // YOLO mode: auto-approve commands, clearly indicated in the header
+  check("App: YOLO mode defaults off", app.cfg.settings.yolo === false && !app.headerLine().includes("YOLO"));
+  app.onSettingChanged("yolo", "on");
+  const yoloRun = await core.runTool("run_command", { command: "printf yolo" });
+  check("App: YOLO mode auto-approves run_command", app.cfg.settings.yolo === true && yoloRun.exit_code === 0 && yoloRun.stdout === "yolo" && app.headerLine().includes("YOLO"));
+  app.onSettingChanged("yolo", "off");
+  check("App: YOLO mode can be turned off", app.cfg.settings.yolo === false && !app.headerLine().includes("YOLO"));
+
   // delete last turn + undo
   const chat = app.currentChat(true);
   chat.messages.push({ role: "user", content: "hi" }, { role: "assistant", content: "hello" });
@@ -871,8 +880,8 @@ for (const k of Object.keys(process.env)) {
 
 {
   check(
-    "themes: 31 palettes including the ported web themes",
-    THEME_NAMES.length === 31 && ["gruvbox-light", "catppuccin-latte", "ayu-dark", "material-dark", "one-dark", "palenight", "solar-dark", "ayu-light"].every((n) => THEME_NAMES.includes(n))
+    "themes: 35 palettes including the ported web themes",
+    THEME_NAMES.length === 35 && ["gruvbox-light", "catppuccin-latte", "ayu-dark", "material-dark", "one-dark", "palenight", "solar-dark", "ayu-light"].every((n) => THEME_NAMES.includes(n))
   );
   const segs = [{ text: "A", tone: "accent" }, { text: "B", tone: "surface" }];
   setIcons(false);

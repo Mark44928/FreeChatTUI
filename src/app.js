@@ -98,6 +98,7 @@ const SLASH_COMMANDS = [
   { name: "reasoning", description: "Toggle reasoning display" },
   { name: "icons", description: "Toggle Nerd Font icons: /icons on|off" },
   { name: "powerline", description: "Toggle Powerline glyphs / style: /powerline on|off|style" },
+  { name: "yolo", description: "Run commands without confirmation: /yolo on|off" },
   { name: "theme", description: "Switch theme: /theme <name>" },
   { name: "refresh", description: "Refresh model catalogs" },
   { name: "help", description: "Show keys and commands" },
@@ -421,6 +422,7 @@ export class App {
       text: (this.model ? "●" : "○") + " " + modelBit,
     });
     if (this.effort) segments.push({ tone: "card", text: T.iconGap("bolt") + this.effort });
+    if (this.cfg.settings.yolo) segments.push({ tone: "err", text: T.iconGap("warn") + "YOLO" });
     const meta = this.currentModelMeta();
     if (meta && meta.ctx) segments.push({ tone: "muted", text: T.iconGap("db") + fmtK(meta.ctx) });
     return T.powerlineBar(segments);
@@ -564,6 +566,7 @@ export class App {
   }
 
   approveCommand(command, cwd) {
+    if (this.cfg.settings.yolo === true) return Promise.resolve(true);
     return new Promise((resolve) => {
       let settled = false;
       let timer = 0;
@@ -900,6 +903,13 @@ export class App {
         description: "Keeps GitHub tools read-only (X-MCP-Readonly).",
       },
       {
+        id: "yolo",
+        label: `${T.iconGap("warn", T.warn)}YOLO mode`,
+        currentValue: this.cfg.settings.yolo ? "on" : "off",
+        values: ["off", "on"],
+        description: "Auto-approve run_command calls without confirmation. Dangerous: the model can execute anything.",
+      },
+      {
         id: "refresh",
         label: `${T.iconGap("refresh", T.accent)}Refresh model catalogs`,
         currentValue: "press Enter",
@@ -1097,6 +1107,9 @@ export class App {
         break;
       case "powerlineCap":
         this.applyPowerlineCap(value);
+        break;
+      case "yolo":
+        this.applyYolo(value === "on");
         break;
       case "maxTokens":
         this.cfg.settings.maxTokens = value === "auto" ? 0 : Number(value) || 0;
@@ -1959,6 +1972,13 @@ export class App {
         }
         return true;
       }
+      case "yolo": {
+        const v = rest.toLowerCase();
+        if (!rest) this.applyYolo(!this.cfg.settings.yolo);
+        else if (v === "on" || v === "off") this.applyYolo(v === "on");
+        else this.notify("Usage: /yolo on|off", "warn");
+        return true;
+      }
       case "theme":
         if (!rest) this.openThemePicker();
         else if (THEME_NAMES.includes(rest)) this.setTheme(rest);
@@ -2165,6 +2185,17 @@ export class App {
     this.invalidateAll();
     this.notify(`Powerline cap: ${next}`, "info", 1800);
     return true;
+  }
+
+  applyYolo(on) {
+    this.cfg.settings.yolo = on === true || on === "on";
+    store.saveConfig(this.cfg);
+    this.invalidateAll();
+    this.notify(
+      this.cfg.settings.yolo ? "YOLO mode ON: commands run without confirmation." : "YOLO mode off.",
+      this.cfg.settings.yolo ? "warn" : "info",
+      this.cfg.settings.yolo ? 5000 : 1800
+    );
   }
 
   // ── send pipeline ───────────────────────────────────────────────────────

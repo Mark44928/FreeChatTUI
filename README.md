@@ -129,6 +129,8 @@ Studio's `/api/v1/models` when present, so local models show what they support.
   fetch, air quality, currency, time, local `run_command` (TUI only: each
   command is confirmed in a dialog, capped at 15s and truncated output), plus
   GitHub MCP and Wolfram MCP — all discovered at runtime, never hardcoded.
+  `Settings → YOLO mode` or `/yolo on|off` auto-approves commands without the
+  dialog; off by default and shown as a red `YOLO` header segment.
 - Export `/export md|json|txt [path]`, import `/import <path>`, fork, pin,
   rename, undo deletes (`/undo`).
 - Temporary chats (`/temp`) are never written to disk.
