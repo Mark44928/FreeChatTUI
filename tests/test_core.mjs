@@ -805,7 +805,7 @@ for (const k of Object.keys(process.env)) {
   // powerline glyphs: separate toggle from Nerd Font icons
   check("App: header + status use Powerline arrows by default", app.headerLine().includes("\ue0b0") && app.statusLine().includes("\ue0b0"));
   app.onSettingChanged("powerline", "off");
-  check("App: powerline off drops arrows but keeps Nerd Font icons", app.cfg.settings.powerline === false && !app.headerLine().includes("\ue0b0") && !app.statusLine().includes("\ue0b0") && app.headerLine().includes("\uf544"));
+  check("App: powerline off drops arrows but keeps Nerd Font icons", app.cfg.settings.powerline === false && !app.headerLine().includes("\ue0b0") && !app.statusLine().includes("\ue0b0") && app.headerLine().includes("\uEE0D"));
   app.onSettingChanged("powerline", "on");
   check("App: powerline setting turns arrows back on", app.headerLine().includes("\ue0b0") && app.statusLine().includes("\ue0b0"));
 
@@ -882,7 +882,7 @@ for (const k of Object.keys(process.env)) {
   setIcons(true);
   setPowerline(false);
   const flat = T.powerlineBar(segs);
-  check("powerline toggle is independent of Nerd Font icons", T.icon("robot") === "\uf544" && !flat.includes("\ue0b0") && flat.includes("·"));
+  check("powerline toggle is independent of Nerd Font icons", T.icon("robot") === "\uEE0D" && !flat.includes("\ue0b0") && flat.includes("·"));
   setPowerline(true);
   setPowerlineStyle("round");
   const roundBar = T.powerlineBar(segs);
