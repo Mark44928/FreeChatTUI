@@ -18,6 +18,19 @@ import {
 import { T, editorTheme, markdownTheme, selectListTheme } from "./theme.js";
 import { THEME_NAMES } from "./theme.js";
 
+// Reasoning blocks are collapsed after this many visible lines; longer
+// blocks show a "...(N more lines)" overflow line, matching Claude Code /
+// Cursor / Codex collapsed-thought UX.
+const THINK_MAX_LINES = 4;
+
+// Wrap text to `width`, collapsing to at most `maxLines` visible lines with
+// an overflow count line appended when truncated.
+function wrapTruncated(text, width, maxLines) {
+  const lines = wrapTextWithAnsi(String(text).trim(), width);
+  if (lines.length <= maxLines) return lines;
+  return lines.slice(0, maxLines).concat(`…(${lines.length - maxLines} more lines)`);
+}
+
 function fmtTime(ts) {
   try {
     return new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
@@ -211,7 +224,7 @@ export class MessageView {
             : "Thought";
       const chevron = T.icon("chevron");
       lines.push(T.inkSoft((chevron ? chevron + " " : "") + thinkLabel));
-      for (const l of wrapTextWithAnsi(String(m.reasoning).trim(), inner - 2)) {
+      for (const l of wrapTruncated(String(m.reasoning).trim(), inner - 2, THINK_MAX_LINES)) {
         lines.push(T.border("▏") + T.reasoning(l));
       }
       lines.push("");
