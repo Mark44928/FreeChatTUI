@@ -46,6 +46,7 @@ import {
   SearchPicker,
   InputDialog,
   ConfirmDialog,
+  FireBurn,
   EditorDialog,
   HelpDialog,
   Panel,
@@ -1623,11 +1624,31 @@ export class App {
       body: `${saved.length} saved chat${saved.length === 1 ? "" : "s"} will be permanently deleted. Secret chats in this session stay. This cannot be undone.`,
       onYes: () => {
         this.closeOverlay();
-        this.clearAllChats();
+        this.fireClearAllChats();
       },
       onNo: () => this.closeOverlay(),
     });
     this.showOverlay(dlg);
+  }
+
+  // Play the burn-down over the saved chat titles, then actually clear.
+  fireClearAllChats() {
+    const saved = this.chats.filter((c) => !c.secret);
+    if (!saved.length) {
+      this.clearAllChats();
+      return;
+    }
+    const titles = saved.map((c) => c.title || "Chat");
+    const ms = 1600 + Math.min(titles.length * 60, 600);
+    const burn = new FireBurn(this.tui, {
+      titles,
+      ms,
+      onDone: () => {
+        this.closeOverlay();
+        this.clearAllChats();
+      },
+    });
+    this.showOverlay(burn.container);
   }
 
   clearAllChats() {
