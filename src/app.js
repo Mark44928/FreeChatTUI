@@ -620,7 +620,7 @@ export class App {
     }
     const visible = this.visibleModels();
     const ok = visible.some((m) => m.id === this.model && m.gate === this.gateway);
-    if (!ok && visible.length && !this.cfg.settings.model) {
+    if (!ok && visible.length && !this.cfg.settings.model && this.cfg.settings.autoRouteModel !== false) {
       // Prefer a model that works immediately (keyless, or a key is present);
       // only fall back to the full visible list when nothing is usable yet.
       const usable = this.usableModels();
@@ -1120,6 +1120,9 @@ export class App {
         this.cfg.settings.persona = value;
         store.saveConfig(this.cfg);
         break;
+      case "autoRouteModel":
+        this.applyAutoRouteModel(value === "on");
+        break;
       case "githubReadonly":
         this.cfg.github.readonly = value === "on";
         githubMcp.ghSetReadonly(this.cfg.github.readonly);
@@ -1351,6 +1354,7 @@ export class App {
       }],
       ["bolt", "Reasoning effort…", "Auto or a model-specific level (Ctrl+E)", () => this.openEffortPicker()],
       ["bulb", "Toggle reasoning display", "Show or hide the thinking trace", () => this.toggleReasoning()],
+      ["route", "Toggle auto-route to model", "Auto-pick a model when the saved one is unavailable", () => this.applyAutoRouteModel(!this.cfg.settings.autoRouteModel)],
       ["paint", "Choose theme…", `Current: ${this.cfg.settings.theme} — live preview`, () => this.openThemePicker()],
       ["refresh", "Regenerate last reply", "Re-run the last user message (Ctrl+R)", () => this.regenerateLast()],
       ["pencil", "Edit last message", "Put the last user message back in the composer", () => this.editLast()],
@@ -2002,7 +2006,13 @@ export class App {
         else this.notify("Usage: /yolo on|off", "warn");
         return true;
       }
-      case "theme":
+      case "auto-route": {
+        const v = rest.toLowerCase();
+        if (!rest) this.applyAutoRouteModel(!this.cfg.settings.autoRouteModel);
+        else if (v === "on" || v === "off") this.applyAutoRouteModel(v === "on");
+        else this.notify("Usage: /auto-route on|off", "warn");
+        return true;
+      }
         if (!rest) this.openThemePicker();
         else if (THEME_NAMES.includes(rest)) this.setTheme(rest);
         else this.notify(`Themes: ${THEME_NAMES.join(", ")}`, "warn");
@@ -2218,6 +2228,17 @@ export class App {
       this.cfg.settings.yolo ? "YOLO mode ON: commands run without confirmation." : "YOLO mode off.",
       this.cfg.settings.yolo ? "warn" : "info",
       this.cfg.settings.yolo ? 5000 : 1800
+    );
+  }
+
+  applyAutoRouteModel(on) {
+    this.cfg.settings.autoRouteModel = on === true || on === "on";
+    store.saveConfig(this.cfg);
+    this.invalidateAll();
+    this.notify(
+      this.cfg.settings.autoRouteModel ? "Auto-route to model: ON (picks a model when saved one is unavailable)." : "Auto-route to model: OFF (keeps saved model).",
+      "info",
+      3000
     );
   }
 

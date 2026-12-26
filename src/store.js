@@ -36,6 +36,7 @@ export const DEFAULT_CONFIG = {
     powerlineStyle: "angled",
     powerlineCap: "match",
     yolo: false,
+    autoRouteModel: true,
     effort: "",
     gateway: "",
     model: "",
