@@ -99,6 +99,7 @@ const SLASH_COMMANDS = [
   { name: "reasoning", description: "Toggle reasoning display" },
   { name: "icons", description: "Toggle Nerd Font icons: /icons on|off" },
   { name: "powerline", description: "Toggle Powerline glyphs / style: /powerline on|off|style" },
+  { name: "auto-route", description: "Toggle auto-route to a replacement model: /auto-route on|off (alias /auto)" },
   { name: "yolo", description: "Run commands without confirmation: /yolo on|off" },
   { name: "theme", description: "Switch theme: /theme <name>" },
   { name: "refresh", description: "Refresh model catalogs" },
