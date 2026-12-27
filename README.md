@@ -146,6 +146,12 @@ Studio's `/api/v1/models` when present, so local models show what they support.
 `mono-light` — tokens copied from FreeChat's stylesheet. Light themes want a
 light terminal background.
 
+**Timed themes** — `Ctrl+S` → **Timed themes** opens a schedule editor: switch
+auto themes on, drop in a preset (Day & night, Classic, Detailed) or hand-edit
+the bands — each a start hour and a theme — adding, removing and live-previewing
+them. The palette then follows the clock (dark at night, light in the morning);
+a manual pick holds until the next band.
+
 ### Storage
 
 | Path | What |
