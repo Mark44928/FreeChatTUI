@@ -149,7 +149,7 @@ light terminal background.
 **Timed themes** — `Ctrl+S` → **Timed themes** opens a schedule editor: switch
 auto themes on, drop in a preset (Day & night, Classic, Detailed) or hand-edit
 the bands — each a start hour and a theme — adding, removing and live-previewing
-them. The palette then follows the clock (dark at night, light in the morning);
+them (`f` flips band times between 12-hour and 24-hour). The palette then follows the clock (dark at night, light in the morning);
 a manual pick holds until the next band.
 
 ### Storage
