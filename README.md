@@ -94,6 +94,12 @@ Studio's `/api/v1/models` when present, so local models show what they support.
   (`Settings → Hide keyed providers without a key`, on by default); turn it off to
   also browse the bring-your-own-key catalogs (NVIDIA NIM, SambaNova, Custom).
 - Chats `Ctrl+L` — full-text search across titles and messages.
+- Find in this chat `Ctrl+F` (or `/find`) — filter the active chat's messages
+  and open a match in a read-only preview.
+- Copy messages `/copy [last|user|N]` — clipboard via termux-clipboard-set,
+  pbcopy, wl-copy or xclip; palette entries copy the last reply/message.
+- Prompt history — Up/Down in the composer recalls earlier prompts.
+- Live streaming timer in the status bar while a reply generates.
 - Sidebar `Ctrl+B` — the web-style chat list panel (New chat → chats → Settings);
   type to filter, Up/Down to move, Enter to open, Esc to close.
 - Starter prompts `Ctrl+O` (also `/ideas`) — a searchable pool of ~110 ready-made

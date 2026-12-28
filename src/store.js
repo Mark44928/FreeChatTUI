@@ -79,6 +79,7 @@ const ENV_KEYS = {
   agnes: ["AGNES_API_KEY"],
   meganova: ["MEGANOVA_API_KEY"],
   sandbase: ["SANDBASE_API_KEY"],
+  cloudflare: ["FREECHAT_CLOUDFLARE_KEY", "CLOUDFLARE_API_TOKEN"],
   zai: ["ZAI_API_KEY", "Z_AI_API_KEY"],
   custom: ["FREECHAT_CUSTOM_KEY"],
 };

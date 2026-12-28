@@ -4,6 +4,21 @@ All notable changes to FreeChat TUI are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/), and this project adheres to
 [Semantic Versioning](https://semver.org/).
 
+## [0.2.0] - 2026-12-27 — "Chatin' Overhaul"
+
+### Added
+- In-chat find (`Ctrl+F` / `/find`) over the current chat's messages, with a
+  preview overlay (`MessagePeek`) to view full matches.
+- `/copy [last|user|N]` and palette actions to copy a message to the system
+  clipboard (Termux, macOS, Wayland, X11 helpers, in that order).
+- Prompt history: Up/Down in the composer recalls previously sent messages.
+- Live streaming timer in the status bar (`streaming… 12s · Esc stops`).
+- Cloudflare Workers AI gateway (keyed `account_id:token`, free Text
+  Generation models only).
+
+### Changed
+- Help dialog and command list document the new find/copy commands.
+
 ## [0.1.0] - 2026-12-23
 
 First release.

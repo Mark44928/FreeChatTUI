@@ -627,6 +627,7 @@ export class HelpDialog extends Container {
           row("terminal", "Enter", "send (Shift+Enter newline)"),
           row("cube", "Ctrl+K", "model picker (free models by default)"),
           row("comments", "Ctrl+L", "chats picker (full-text search)"),
+          row("search", "Ctrl+F", "find in this chat"),
           row("comments", "Ctrl+B", "toggle the chat sidebar"),
           row("bulb", "Ctrl+O", "starter prompts (ready-made questions)"),
           row("terminal", "Ctrl+P", "command palette"),
@@ -643,6 +644,7 @@ export class HelpDialog extends Container {
           T.muted("  /ideas  pick a starter prompt  ·  /attach <path>  attach a file"),
           T.muted("  /detach  /effort <level>  /export md|json|txt [path]  /import <path>"),
           T.muted("  /fork  /rename <title>  /pin  /retry  /edit  /del  /clear  /undo"),
+          T.muted("  /copy [last|user|N]  copy a message  ·  /find  search this chat"),
           T.muted("  /clearall  delete every saved chat (secret chats stay)"),
           T.muted("  /reasoning  /icons on|off  /powerline on|off|<style>  /yolo on|off  /theme <name> (" + THEME_HINT() + ")  /refresh  /help  /quit"),
         ].join("\n"),
@@ -661,6 +663,31 @@ export class HelpDialog extends Container {
 
 function THEME_HINT() {
   return THEME_NAMES.join(" | ");
+}
+
+// MessagePeek — read-only full message viewer used by in-chat find. Esc or
+// Enter closes it back to the transcript.
+export class MessagePeek extends Container {
+  constructor(msg, onClose) {
+    super();
+    this.onClose = onClose;
+    this.view = new MessageView(msg, {});
+    this.hint = new Text(T.muted("Esc or Enter closes"), 1, 0);
+    this.addChild(this.view);
+    this.addChild(this.hint);
+  }
+  get focused() {
+    return true;
+  }
+  set focused(_v) {}
+  handleInput(data) {
+    if (matchesKey(data, "escape") || matchesKey(data, "enter") || data === "q") this.onClose?.();
+  }
+  invalidate() {
+    this.view.invalidate();
+    this.hint.invalidate?.();
+    super.invalidate();
+  }
 }
 
 // Panel wraps a dialog in a padded, full-width background Box so the

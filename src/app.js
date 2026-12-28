@@ -54,6 +54,7 @@ import {
   ChatSidebar,
   WelcomeView,
   TimedThemeEditor,
+  MessagePeek,
 } from "./components.js";
 
 const FAILOVER_KINDS = new Set([
@@ -104,10 +105,71 @@ const SLASH_COMMANDS = [
   { name: "auto-route", description: "Toggle auto-route to a replacement model: /auto-route on|off (alias /auto)" },
   { name: "yolo", description: "Run commands without confirmation: /yolo on|off" },
   { name: "theme", description: "Switch theme: /theme <name>" },
+  { name: "find", description: "Find messages in this chat (Ctrl+F)" },
+  { name: "copy", description: "Copy a message: /copy [last|user|N]" },
   { name: "refresh", description: "Refresh model catalogs" },
   { name: "help", description: "Show keys and commands" },
   { name: "quit", description: "Quit FreeChat TUI" },
 ];
+
+// selectMessageForCopy — resolve "/copy" arguments against a chat's messages.
+// "" / "last" picks the latest assistant reply (falling back to the last
+// message), "user" the latest user turn, and a number counts from the end
+// (1 = newest message). Returns null when there is nothing to copy.
+export function selectMessageForCopy(messages, arg = "") {
+  const list = (Array.isArray(messages) ? messages : []).filter(
+    (m) => m && m.role !== "system" && (String(m.content || "").trim() || m.failed)
+  );
+  if (!list.length) return null;
+  const a = String(arg || "").trim().toLowerCase();
+  if (!a || a === "last" || a === "reply" || a === "assistant") {
+    for (let i = list.length - 1; i >= 0; i--) {
+      if (list[i].role === "assistant" && String(list[i].content || "").trim()) return list[i];
+    }
+    return a === "reply" || a === "assistant" ? null : list[list.length - 1];
+  }
+  if (a === "user") {
+    for (let i = list.length - 1; i >= 0; i--) {
+      if (list[i].role === "user" && String(list[i].content || "").trim()) return list[i];
+    }
+    return null;
+  }
+  if (/^\d+$/.test(a)) {
+    const n = Number(a);
+    if (n >= 1 && n <= list.length) return list[list.length - n];
+  }
+  return null;
+}
+
+// copyTextToClipboard — try the platform clipboard helpers in order.
+export function copyTextToClipboard(text) {
+  const s = String(text ?? "");
+  if (!s) return false;
+  const candidates = [
+    ["termux-clipboard-set", []],
+    ["pbcopy", []],
+    ["wl-copy", []],
+    ["xclip", ["-selection", "clipboard"]],
+    ["xsel", ["--clipboard", "--input"]],
+  ];
+  for (const [cmd, args] of candidates) {
+    try {
+      const r = spawnSync(cmd, args, { input: s, timeout: 3000, stdio: ["pipe", "ignore", "ignore"] });
+      if (!r.error && r.status === 0) return true;
+    } catch {
+      /* try the next helper */
+    }
+  }
+  return false;
+}
+
+function fmtClock(ts) {
+  try {
+    return new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  } catch {
+    return "";
+  }
+}
 
 export function fmtK(n) {
   if (!n) return "0";
@@ -168,6 +230,7 @@ export class App {
     this.model = this.cfg.settings.model || "";
     this.effort = this.cfg.settings.effort || "";
     this.streaming = false;
+    this.streamStart = 0;
     this.abort = null;
     this.pendingFiles = [];
     this.status = "";
@@ -460,7 +523,8 @@ export class App {
       });
     }
     if (this.streaming) {
-      segments.push({ tone: "accent", text: T.iconGap("bolt") + "streaming… Esc stops" });
+      const el = this.streamStart ? Math.max(0, Math.round((Date.now() - this.streamStart) / 1000)) : 0;
+      segments.push({ tone: "accent", text: T.iconGap("bolt") + `streaming… ${el}s · Esc stops` });
     }
     if (this.status) {
       const icon = this.statusKind === "error" ? "err" : this.statusKind === "warn" ? "warn" : "info";
@@ -1232,6 +1296,49 @@ export class App {
     this.showOverlay(picker);
   }
 
+  openFindInChat() {
+    if (this.tui.hasOverlay()) return;
+    const chat = this.currentChat(false);
+    const msgs = (chat && chat.messages) || [];
+    const searchable = msgs.filter((m) => String(m.content || "").trim());
+    if (!searchable.length) {
+      this.notify("Nothing to search in this chat yet.", "info", 2000);
+      return;
+    }
+    const picker = new SearchPicker({
+      title: "Find in this chat — type to filter",
+      hint: "↑↓ choose · Enter view · Esc cancel",
+      getItems: (q) => {
+        const needle = q.trim().toLowerCase();
+        const out = [];
+        for (const m of searchable) {
+          const text = String(m.content || "");
+          const low = text.toLowerCase();
+          const pos = needle ? low.indexOf(needle) : 0;
+          if (needle && pos < 0) continue;
+          const start = Math.max(0, pos - 20);
+          const snip = text.slice(start, start + 70).replace(/\s+/g, " ").trim();
+          const who = m.role === "user" ? T.iconGap("user", T.user) + "You" : T.iconGap("robot", T.assistant) + "FreeChat";
+          out.push({
+            value: String(msgs.indexOf(m)),
+            label: who + T.muted(" · " + fmtClock(m.ts)),
+            description: snip || "(empty)",
+          });
+        }
+        return out.slice(-300);
+      },
+      maxVisible: this.maxListRows(),
+      layout: { minPrimaryColumnWidth: 24, maxPrimaryColumnWidth: 40 },
+      onSelect: (item) => {
+        const msg = msgs[Number(item.value)];
+        this.closeOverlay();
+        if (msg) this.showOverlay(new MessagePeek(msg, () => this.closeOverlay()));
+      },
+      onCancel: () => this.closeOverlay(),
+    });
+    this.showOverlay(picker);
+  }
+
   openChatsPicker() {
     if (this.tui.hasOverlay()) return;
     const sorted = () =>
@@ -1365,6 +1472,9 @@ export class App {
       ["cube", "Models…", "Pick a model (Ctrl+K)", () => this.openModelPicker()],
       ["bulb", "Starter prompts…", "Pick a ready-made question (Ctrl+O)", () => this.openSuggestions()],
       ["comments", "Chats…", "Search and open saved chats (Ctrl+L)", () => this.openChatsPicker()],
+      ["search", "Find in this chat…", "Search the messages in the open chat (Ctrl+F)", () => this.openFindInChat()],
+      ["copy", "Copy last reply", "Put the latest assistant reply on the clipboard", () => this.copyMessage("")],
+      ["copy", "Copy last message", "Copy the newest message in this chat", () => this.copyMessage("1")],
       ["cog", "Settings…", "Keys, theme, instructions, GitHub MCP (Ctrl+S)", () => this.openSettings()],
       ["attach", "Attach file…", "Stage an image, text file or PDF for the next message", () => this.promptAttach()],
       ["trash", "Detach files", "Drop staged attachments", () => {
@@ -1436,6 +1546,10 @@ export class App {
     }
     if (matchesKey(data, "ctrl+l")) {
       this.openChatsPicker();
+      return { consume: true };
+    }
+    if (matchesKey(data, "ctrl+f")) {
+      this.openFindInChat();
       return { consume: true };
     }
     if (matchesKey(data, "ctrl+p")) {
@@ -1820,6 +1934,7 @@ export class App {
       return;
     }
     const value = String(text || "").trim();
+    if (value) this.editor.addToHistory?.(value);
     if (value.startsWith("/")) {
       const handled = await this.runCommand(value);
       if (handled) {
@@ -1995,6 +2110,12 @@ export class App {
         }
         return true;
       }
+      case "find":
+        this.openFindInChat();
+        return true;
+      case "copy":
+        this.copyMessage(rest);
+        return true;
       case "reasoning":
         this.toggleReasoning();
         return true;
@@ -2461,6 +2582,7 @@ export class App {
     this.rebuildTranscript();
     const view = this.views.get(assistant);
     this.streaming = true;
+    this.streamStart = Date.now();
     this.abort = new AbortController();
     this.scrollView.scrollToEnd?.();
     this.refreshAll();
@@ -2619,6 +2741,7 @@ export class App {
     } finally {
       clearTimeout(dirtyTimer);
       this.streaming = false;
+      this.streamStart = 0;
       this.abort = null;
       view?.refresh();
       this.rebuildTranscript();
@@ -2635,6 +2758,25 @@ export class App {
       /* ignore */
     }
     this.notify("Stopping…", "warn", 1200);
+  }
+
+  copyMessage(arg = "") {
+    const chat = this.currentChat(false);
+    const msg = selectMessageForCopy(chat ? chat.messages : [], arg);
+    if (!msg) {
+      this.notify("Nothing to copy — /copy [last|user|N].", "warn", 3500);
+      return;
+    }
+    const text = String(msg.content || "").trim();
+    if (!text) {
+      this.notify("That message has no text to copy.", "warn", 2500);
+      return;
+    }
+    if (copyTextToClipboard(text)) {
+      this.notify(`Copied ${msg.role === "user" ? "your message" : "the reply"} (${text.length} chars).`, "ok", 2500);
+    } else {
+      this.notify("No clipboard helper found (termux-clipboard-set / pbcopy / wl-copy / xclip).", "err", 5000);
+    }
   }
 
   regenerateLast() {
