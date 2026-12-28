@@ -51,6 +51,7 @@ export const DEFAULT_CONFIG = {
     maxTokens: 0,
     customInstructions: "",
     persona: "default",
+    humanMode: true,
     // Opt-in sampling parameters sent with every request. null/"" = leave the
     // field off the wire so the server uses its own default; nothing here is
     // sent unless the user sets it.

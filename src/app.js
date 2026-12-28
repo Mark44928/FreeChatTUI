@@ -89,6 +89,7 @@ const SLASH_COMMANDS = [
   { name: "detach", description: "Drop staged attachments" },
   { name: "effort", description: "Set reasoning effort: /effort <level|auto>" },
   { name: "persona", description: "Set the system-prompt persona: /persona <id>" },
+  { name: "human", description: "Human Mode on/off: /human on|off" },
   { name: "export", description: "Export this chat: /export md|json|txt [path]" },
   { name: "import", description: "Import a chat export: /import <path>" },
   { name: "fork", description: "Duplicate this chat" },
@@ -872,6 +873,13 @@ export class App {
         submenu: (cur, done) => this.generationSettings(done),
       },
       {
+        id: "humanMode",
+        label: `${T.iconGap("user", T.accent)}Human Mode`,
+        currentValue: this.cfg.settings.humanMode !== false ? "on" : "off",
+        values: ["on", "off"],
+        description: "Natural, human-sounding replies. On by default.",
+      },
+      {
         id: "persona",
         label: `${T.iconGap("user", T.accent)}Persona`,
         currentValue: this.cfg.settings.persona || "default",
@@ -1197,6 +1205,10 @@ export class App {
         break;
       case "maxTokens":
         this.cfg.settings.maxTokens = value === "auto" ? 0 : Number(value) || 0;
+        store.saveConfig(this.cfg);
+        break;
+      case "humanMode":
+        this.cfg.settings.humanMode = value !== "off";
         store.saveConfig(this.cfg);
         break;
       case "persona":
@@ -1972,6 +1984,17 @@ export class App {
       case "settings":
         this.openSettings();
         return true;
+      case "human": {
+        const arg = rest.toLowerCase();
+        if (!arg || (arg !== "on" && arg !== "off")) {
+          this.notify(`Human Mode: ${this.cfg.settings.humanMode !== false ? "on" : "off"} · usage: /human on|off`, "info", 5000);
+          return true;
+        }
+        this.cfg.settings.humanMode = arg === "on";
+        store.saveConfig(this.cfg);
+        this.notify(`Human Mode: ${arg}`, "ok", 2000);
+        return true;
+      }
       case "persona": {
         const arg = rest.toLowerCase();
         if (!arg) {
@@ -2630,7 +2653,12 @@ export class App {
         const reqMessages = [
           {
             role: "system",
-            content: core.composeSystem([core.personaPrompt(this.cfg.settings.persona), this.cfg.settings.customInstructions, chat.custom || ""]),
+            content: core.composeSystem([
+              this.cfg.settings.humanMode !== false ? core.humanModePrompt() : "",
+              core.personaPrompt(this.cfg.settings.persona),
+              this.cfg.settings.customInstructions,
+              chat.custom || "",
+            ]),
           },
           ...chatApi.buildMessages(
             chat.messages.filter((m) => m !== assistant && !m.failed),
