@@ -2,17 +2,20 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-**Full terminal client for FreeChat — every gateway, tools, MCP, chats, keys — plus exclusive direct providers the browser build cannot reach (NVIDIA NIM, SambaNova, any custom OpenAI-compatible endpoint). Node 24 + [pi-tui](https://github.com/earendil-works/pi-tui), no build step.**
+Terminal client for the FreeChat gateways, with tools, MCP, chats and keys, plus
+direct providers the browser build cannot use: NVIDIA NIM, SambaNova and any
+custom OpenAI-compatible endpoint. Node 24 +
+[pi-tui](https://github.com/earendil-works/pi-tui), no build step.
 
-FreeChat TUI is a terminal UI that mirrors the web app's editorial look: the same
-theme tokens ported from `css/styles.css`, right-aligned user cards on the
-`--user-card` tint, think blocks with the `▏` rule and `▾` chevron, sources rows,
-turn flags for failed replies, and a streaming caret — with Nerd Font icons
-throughout (toggleable in Settings → Icons).
+The layout follows the web app. Theme tokens are ported from
+`css/styles.css`, user cards sit right-aligned on the `--user-card` tint, think
+blocks use the `▏` rule and `▾` chevron, sources rows and failed-reply flags
+match, and the streaming caret is drawn on the last line. Nerd Font icons are on
+throughout; Settings → Icons turns them off.
 
 ## Demo
 
-![FreeChat TUI — welcome screen](docs/screenshot.png)
+![FreeChat TUI welcome screen](docs/screenshot.png)
 
 ## Install
 
@@ -26,8 +29,8 @@ bash install.sh        # or: make install
 freechat-tui           # then run it from any directory
 ```
 
-Termux needs Node 22.19+ (`pkg install nodejs`). Nothing else — no build, no
-bundle, no native modules.
+Termux needs Node 22.19+ (`pkg install nodejs`). There is no build step, no
+bundler and no native module to install.
 
 ## Usage
 
@@ -68,7 +71,7 @@ in the environment, or both. Keys live in
 |---|---|---|
 | Kilo | none | free models, streamed reasoning |
 | AI Horde | none | volunteer GPUs |
-| **NVIDIA NIM** | yours | **exclusive** — direct `integrate.api.nvidia.com/v1`; catalog lists keyless |
+| **NVIDIA NIM** | yours | **exclusive**: direct `integrate.api.nvidia.com/v1`; catalog lists keyless |
 | Google AI Studio | yours | Gemini family |
 | Groq | yours | free plan |
 | OpenRouter | yours | free models list keyless |
@@ -77,40 +80,40 @@ in the environment, or both. Keys live in
 | Agnes | yours | free forever |
 | MegaNova | yours | free tags + per-user limits |
 | SandBase | yours | free catalog via the public snapshot |
-| **SambaNova** | yours | **exclusive** — direct `api.sambanova.ai/v1` |
+| **SambaNova** | yours | **exclusive**: direct `api.sambanova.ai/v1` |
 | BlockRun Free | none | open-weight free models |
 | Z.ai GLM | yours | GLM Flash free |
-| **Custom** | optional | **exclusive** — any OpenAI-compatible endpoint (Ollama, LM Studio, any provider) |
+| **Custom** | optional | **exclusive**: any OpenAI-compatible endpoint (Ollama, LM Studio, any provider) |
 
-No CORS relays anywhere: a terminal talks to the provider directly, so no key
-ever transits a public proxy. For the Custom gateway, context length and
-vision/tool capabilities are also probed from Ollama's `/api/tags` and LM
-Studio's `/api/v1/models` when present, so local models show what they support.
+Every gateway is called directly from the terminal, so no key passes through a
+public proxy. For the Custom gateway, context length and vision/tool
+capabilities are also probed from Ollama's `/api/tags` and LM Studio's
+`/api/v1/models` when present, so local models show what they support.
 
 ### Chat
 
-- Model picker `Ctrl+K` — free models by default; `Settings → Show paid models`
+- Model picker `Ctrl+K`: free models by default; `Settings → Show paid models`
   lists every catalog row. Keyed providers whose key you haven't set are hidden
   (`Settings → Hide keyed providers without a key`, on by default); turn it off to
   also browse the bring-your-own-key catalogs (NVIDIA NIM, SambaNova, Custom).
-- Chats `Ctrl+L` — full-text search across titles and messages.
-- Find in this chat `Ctrl+F` (or `/find`) — filter the active chat's messages
+- Chats `Ctrl+L`: full-text search across titles and messages.
+- Find in this chat `Ctrl+F` (or `/find`): filter the active chat's messages
   and open a match in a read-only preview.
-- Copy messages `/copy [last|user|N]` — clipboard via termux-clipboard-set,
+- Copy messages `/copy [last|user|N]`: clipboard via termux-clipboard-set,
   pbcopy, wl-copy or xclip; palette entries copy the last reply/message.
-- Prompt history — Up/Down in the composer recalls earlier prompts.
+- Prompt history: Up/Down in the composer recalls earlier prompts.
 - Live streaming timer in the status bar while a reply generates.
-- Sidebar `Ctrl+B` — the web-style chat list panel (New chat → chats → Settings);
+- Sidebar `Ctrl+B`: the web-style chat list panel (New chat → chats → Settings);
   type to filter, Up/Down to move, Enter to open, Esc to close.
-- Starter prompts `Ctrl+O` (also `/ideas`) — a searchable pool of ~110 ready-made
-  questions; empty chats also list a few rolled ones. Picking one sends it right
-  away, like the big chat apps.
+- Starter prompts `Ctrl+O` (also `/ideas`): a searchable pool of ~110 ready-made
+  questions; empty chats list a few rolled ones. Picking one sends it
+  immediately.
 - Command palette `Ctrl+P`, settings `Ctrl+S`, effort `Ctrl+E`, theme `Ctrl+T`,
   regenerate `Ctrl+R`.
-- Clear all saved chats `/clearall` (or the palette) — asks first, then deletes
+- Clear all saved chats `/clearall` (or the palette): asks first, then deletes
   every saved chat; temporary (secret) chats are kept.
 - Streaming with reasoning blocks, tool calls, sources rows, syntax-highlighted
-  code (highlight.js — 36 common languages, auto-detect for the rest), and stop
+  code (highlight.js: 36 common languages, auto-detect for the rest), and stop
   via Esc.
 - Nerd Font icons throughout; `Settings → Icons` or `/icons off` swaps them for
   plain text if your font lacks them.
@@ -123,18 +126,18 @@ Studio's `/api/v1/models` when present, so local models show what they support.
   right end cap independently (for example slant separators with a round cap).
 - ASCII art banner on every welcome and new-chat screen (including temporary
   chats); `Settings → ASCII banner` turns it off.
-- Attachments: `/attach <path>` — images (vision models), text files, and PDFs
+- Attachments: `/attach <path>` for images (vision models), text files and PDFs
   (via `pdftotext`). No attachment cap; 50 MB per file, 2 MB of text per file.
 - Generation parameters (`Settings → Generation parameters`): temperature, top
   P/K, frequency/presence/repeat penalty, stop sequences, seed and response
-  format. Opt-in — nothing is sent unless you set it, so gateways are untouched
+  format. Opt-in: nothing is sent unless you set it, so gateways are untouched
   by default. The repeat penalty goes out under both the llama.cpp/Ollama
   (`repeat_penalty`) and vLLM (`repetition_penalty`) spellings, which local
   servers disagree on.
 - Tools: weather, web search (Exa → Tavily → Wikipedia + DuckDuckGo), page
   fetch, air quality, currency, time, local `run_command` (TUI only: each
   command is confirmed in a dialog, capped at 15s and truncated output), plus
-  GitHub MCP and Wolfram MCP — all discovered at runtime, never hardcoded.
+  GitHub MCP and Wolfram MCP. All are discovered at runtime, never hardcoded.
   `Settings → YOLO mode` or `/yolo on|off` auto-approves commands without the
   dialog; off by default and shown as a red `YOLO` header segment.
 - Export `/export md|json|txt [path]`, import `/import <path>`, fork, pin,
@@ -149,14 +152,15 @@ Studio's `/api/v1/models` when present, so local models show what they support.
 `night-owl-light`, `rose-pine`, `rose-pine-dawn`, `ayu-dark`, `ayu-light`,
 `material`, `material-dark`, `material-you`, `material-you-dark`, `one-dark`,
 `one-light`, `palenight`, `flat`, `flat-dark`, `old-computer`, `oled`, `mono`,
-`mono-light` — tokens copied from FreeChat's stylesheet. Light themes want a
+`mono-light`, with tokens copied from FreeChat's stylesheet. Light themes want a
 light terminal background.
 
-**Timed themes** — `Ctrl+S` → **Timed themes** opens a schedule editor: switch
-auto themes on, drop in a preset (Day & night, Classic, Detailed) or hand-edit
-the bands — each a start hour and a theme — adding, removing and live-previewing
-them (`f` flips band times between 12-hour and 24-hour). The palette then follows the clock (dark at night, light in the morning);
-a manual pick holds until the next band.
+**Timed themes**: `Ctrl+S` → **Timed themes** opens a schedule editor. Switch
+auto themes on and load a preset (Day & night, Classic, Detailed), or edit the
+bands by hand. Each band is a start hour and a theme, and bands can be added,
+removed and live-previewed (`f` flips band times between 12-hour and 24-hour).
+The palette then follows the clock (dark at night, light in the morning), and a
+manual pick holds until the next band.
 
 ### Storage
 
@@ -172,7 +176,7 @@ Override with `FREECHAT_TUI_CONFIG`, `FREECHAT_TUI_DATA`, `FREECHAT_TUI_CACHE`.
 ## Development
 
 ```sh
-make check   # lint every source file + the test suite
+make check   # lint every source file, then run the test suite
 make test
 make lint
 ```
@@ -184,7 +188,7 @@ abort handling), tools, both MCP clients, storage, and the UI components.
 
 ## Related Mark44928 projects
 
-- [FreeChat](https://github.com/Mark44928/FreeChat) — the web version this mirrors
+- [FreeChat](https://github.com/Mark44928/FreeChat) — the web app this mirrors
 - [Plusafetch](https://github.com/Mark44928/Plusafetch) — fast C++23 system fetch
 - [Weatui](https://github.com/Mark44928/Weatui) — Open-Meteo weather TUI
 - [SnakTUI](https://github.com/Mark44928/SnakTUI) — neon terminal Snake

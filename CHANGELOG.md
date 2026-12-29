@@ -43,5 +43,5 @@ First release.
   no longer cut off mid-thought.
 - A silent reply after a tool call now returns the tool's results instead of
   raising an empty-reply error and failing over to another model.
-- Quitting restores the screen cleanly and prints a short goodbye with how many
-  chats were saved.
+- Quitting restores the terminal screen and prints a short goodbye with the
+  number of saved chats.

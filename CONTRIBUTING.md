@@ -1,18 +1,19 @@
 # Contributing to FreeChatTUI
 
-Thanks for wanting to improve FreeChatTUI! A few ground rules before you code.
+Open an issue or a PR. Ground rules first.
 
 ## Ground rules
 
 1. **No hardcoded model ids, ever.** Model lists come from each gateway's own
    `/models` plus the models.dev index, at runtime, and the free/paid flag from
-   each gateway's own signal. Availability churns — discover, never pin.
-2. **Free-first, but not free-only.** The picker lists free models where a
-   gateway exposes them, and the full catalog for bring-your-own-key gateways
-   (NVIDIA NIM, SambaNova, Custom). "Show paid models" lifts the filter.
-3. **No CORS relays.** A terminal is not a browser: every gateway is called
-   directly. Never add proxy URLs back — that was a browser-only workaround and
-   leaked keys through public relays.
+   each gateway's own signal. Availability changes over time, so discover at
+   runtime rather than pinning.
+2. **Free models by default.** The picker lists free models where a gateway
+   exposes them, and the full catalog for bring-your-own-key gateways (NVIDIA
+   NIM, SambaNova, Custom). "Show paid models" lifts the filter.
+3. **No CORS relays.** Every gateway is called directly from the terminal.
+   Proxy URLs were a browser-only workaround and leaked keys through public
+   relays; do not add them back.
 4. **Keys never leave the machine.** Stored in `~/.config/freechat-tui` (0600)
    or env vars and sent only to that gateway. The GitHub MCP token goes only to
    `api.githubcopilot.com`.
@@ -26,7 +27,7 @@ Thanks for wanting to improve FreeChatTUI! A few ground rules before you code.
 ## Getting started
 
 1. `npm install`, then `node bin/freechat-tui` (or `make start`).
-2. `make check` — lints every source file and runs `tests/test_core.mjs`
+2. `make check` lints every source file and runs `tests/test_core.mjs`
    (plain node, mocked fetch, no framework). All must pass.
 3. `node tests/test_core.mjs` runs the suite on its own.
 
