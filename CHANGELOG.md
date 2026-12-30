@@ -4,6 +4,14 @@ All notable changes to FreeChat TUI are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/), and this project adheres to
 [Semantic Versioning](https://semver.org/).
 
+## [0.5.0] - 2026-12-30
+
+### Added
+- `subagent(task)` tool: delegates a focused read-only side task to an isolated
+  child context and returns only a summary (fresh context, no recursion).
+- Six more themes: `kanagawa`, `everforest`, `catppuccin-frappe`,
+  `ayu-mirage`, `rose-pine-moon`, `github-light` (41 total).
+
 ## [0.4.0] - 2026-12-30
 
 ### Added

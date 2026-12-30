@@ -103,6 +103,24 @@ const IMAGE_MIME = {
   ".webp": "image/webp",
 };
 
+// Sub-agent tool: delegates a self-contained side task to a fresh context
+// (same model + read-only built-in tools, no recursion) and returns a summary.
+const SUBAGENT_TOOL = {
+  type: "function",
+  function: {
+    name: "subagent",
+    description:
+      "Delegate a self-contained side task (multi-source research, summarizing long material, comparing options) to an isolated sub-agent with fresh context. It returns only a concise summary, keeping bulky tool output out of the main conversation. Put every detail the sub-agent needs in the task.",
+    parameters: {
+      type: "object",
+      properties: {
+        task: { type: "string", description: "Complete, self-contained instructions for the sub-agent." },
+      },
+      required: ["task"],
+    },
+  },
+};
+
 const SLASH_COMMANDS = [
   { name: "new", description: "Start a new chat" },
   { name: "temp", description: "Start a temporary (unsaved) chat" },
@@ -2895,7 +2913,7 @@ export class App {
       } catch {
         /* tools are optional */
       }
-      const tools = [...core.TOOLS, ...ghTools, ...wfTools];
+      const tools = [...core.TOOLS, SUBAGENT_TOOL, ...ghTools, ...wfTools];
 
       let modelId = this.model;
       let attemptGw = gateway;
@@ -2929,6 +2947,11 @@ export class App {
             apiKey: this.keys[attemptGw.id] || "",
             messages: reqMessages,
             tools,
+            toolRunner: (name, args) => this.runToolWithSubagents(name, args, {
+              gateway: attemptGw,
+              model: modelId,
+              modelMeta: attemptMeta,
+            }),
             effort: this.effort || undefined,
             maxTokens: this.cfg.settings.maxTokens,
             generation: this.cfg.settings.generation,
@@ -3033,6 +3056,49 @@ export class App {
       this.rebuildTranscript();
       this.scrollView.scrollToEnd?.();
       this.refreshAll();
+    }
+  }
+
+  // ── sub-agents ──────────────────────────────────────────────────────────
+  async runToolWithSubagents(name, args, opts = {}) {
+    if (name === "subagent") return this.runSubagent(args && args.task, opts);
+    return core.runTool(name, args);
+  }
+  async runSubagent(task, opts = {}) {
+    const prompt = String(task || "").trim();
+    if (!prompt) return { error: "The subagent task is empty." };
+    const gw = opts.gateway || core.GATEWAYS[this.gateway];
+    const model = opts.model || this.model;
+    if (!gw || !model) return { error: "No model is available for the sub-agent." };
+    let text = "";
+    try {
+      const out = await chatApi.streamChat({
+        gateway: gw,
+        model,
+        modelMeta: opts.modelMeta || this.currentModelMeta(),
+        apiKey: this.keys[gw.id] || "",
+        messages: [
+          {
+            role: "system",
+            content:
+              "You are a focused sub-agent working for the main assistant. Use the available tools when needed, stay on the task, and finish with a concise factual summary. Do not ask follow-up questions.",
+          },
+          { role: "user", content: prompt },
+        ],
+        tools: core.TOOLS,
+        useTools: true,
+        maxTokens: 1200,
+        generation: this.cfg.settings.generation,
+        signal: this.abort ? this.abort.signal : undefined,
+        onToken: (tok) => {
+          text += tok;
+        },
+      });
+      const result = String((out && out.text) || text || "").trim();
+      if (!result) return { error: "The sub-agent returned no text." };
+      return { task: prompt.slice(0, 240), result: result.slice(0, 8000), agent: "research" };
+    } catch (err) {
+      return { error: `Sub-agent failed: ${String((err && err.message) || err)}` };
     }
   }
 

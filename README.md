@@ -184,16 +184,26 @@ capabilities are also probed from Ollama's `/api/tags` and LM Studio's
   rename, undo deletes (`/undo`).
 - Temporary chats (`/temp`) are never written to disk.
 
+### Sub-agents
+
+The model gets a `subagent(task)` tool: it delegates a self-contained side task
+(research, summarizing long material, comparing options) to an isolated child
+conversation with a fresh context and the read-only built-in tools, then
+receives only a concise summary back. The child cannot spawn sub-agents, so
+recursion is bounded, and bulky tool output never floods the main chat.
+
 ### Themes
 
-31 themes: `paper` (the web default), `midnight` (default here), `solar`,
+41 themes: `paper` (the web default), `midnight` (default here), `solar`,
 `solar-dark`, `nord`, `dracula`, `gruvbox`, `gruvbox-light`, `tokyonight`,
 `tokyo-night-day`, `catppuccin-mocha`, `catppuccin-latte`, `night-owl`,
 `night-owl-light`, `rose-pine`, `rose-pine-dawn`, `ayu-dark`, `ayu-light`,
 `material`, `material-dark`, `material-you`, `material-you-dark`, `one-dark`,
 `one-light`, `palenight`, `flat`, `flat-dark`, `old-computer`, `oled`, `mono`,
-`mono-light`, with tokens copied from FreeChat's stylesheet. Light themes want a
-light terminal background.
+`mono-light`, `kanagawa`, `everforest`, `catppuccin-frappe`, `ayu-mirage`,
+`rose-pine-moon`, `github-light`, `cyberpunk`, `winter`, `fall`, `summer`, with
+tokens copied from FreeChat's stylesheet. Light themes want a light terminal
+background.
 
 **Timed themes**: `Ctrl+S` → **Timed themes** opens a schedule editor. Switch
 auto themes on and load a preset (Day & night, Classic, Detailed), or edit the

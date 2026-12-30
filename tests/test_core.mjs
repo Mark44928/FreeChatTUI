@@ -926,7 +926,7 @@ for (const k of Object.keys(process.env)) {
 {
   check(
     "themes: 35 palettes including the ported web themes",
-    THEME_NAMES.length === 35 && ["gruvbox-light", "catppuccin-latte", "ayu-dark", "material-dark", "one-dark", "palenight", "solar-dark", "ayu-light"].every((n) => THEME_NAMES.includes(n))
+    THEME_NAMES.length === 41 && ["gruvbox-light", "catppuccin-latte", "ayu-dark", "material-dark", "one-dark", "palenight", "solar-dark", "ayu-light", "kanagawa", "everforest", "catppuccin-frappe", "ayu-mirage", "rose-pine-moon", "github-light"].every((n) => THEME_NAMES.includes(n))
   );
   const segs = [{ text: "A", tone: "accent" }, { text: "B", tone: "surface" }];
   setIcons(false);
@@ -1341,6 +1341,18 @@ for (const k of Object.keys(process.env)) {
     app.savedPrompts().length === 1 && app.savedPrompts()[0].title.startsWith("a longer prompt body"));
   app.deletePrompt(app.savedPrompts()[0].title);
   check("prompts: slash command advertised in the command list", fs.readFileSync(new URL("../src/app.js", import.meta.url), "utf8").includes('{ name: "prompts",'));
+}
+// ── Sub-agent tool (delegated read-only side task in a fresh context) ─────
+{
+  const app = new App({ terminal: fakeTerminal() });
+  const appSrc = fs.readFileSync(new URL("../src/app.js", import.meta.url), "utf8");
+  const chatSrc = fs.readFileSync(new URL("../src/chat.js", import.meta.url), "utf8");
+  check("subagent schema + runner wired into the chat loop",
+    appSrc.includes('name: "subagent"') && appSrc.includes("runToolWithSubagents") &&
+    appSrc.includes("runSubagent(") && appSrc.includes("toolRunner: (name, args)") &&
+    chatSrc.includes("toolRunner") && appSrc.includes("SUBAGENT_TOOL"));
+  check("subagent child does not recurse into itself",
+    appSrc.includes("tools: core.TOOLS,") && !appSrc.slice(appSrc.indexOf("async runSubagent")).split("stopStream()")[0].includes("SUBAGENT_TOOL"));
 }
 // ── Mini Apps library (saved HTML apps from ```html fences) ───────────────
 {
