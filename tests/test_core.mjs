@@ -19,6 +19,8 @@ import * as suggestions from "../src/suggestions.js";
 import * as githubMcp from "../src/github-mcp.js";
 import * as wolframMcp from "../src/wolfram-mcp.js";
 import { setRunCommandApproval } from "../src/run-command.js";
+import { ReplSession, parseReplInput, runRepl } from "../src/repl.js";
+import { PassThrough } from "node:stream";
 import { extractMcpMessage, extractToolText } from "../src/mcp.js";
 import { fmtK, exportChatJson, App, selectMessageForCopy, copyTextToClipboard } from "../src/app.js";
 import { MessageView, LineView, SearchPicker, Panel, HelpDialog, ChatSidebar, transformTaskLists, WelcomeView, TimedThemeEditor, MessagePeek } from "../src/components.js";
@@ -1287,6 +1289,105 @@ for (const k of Object.keys(process.env)) {
   app.streamStart = 0;
   const helpText = new HelpDialog(() => {}).render(96).join("\n");
   check("help: lists Ctrl+F find and /copy", helpText.includes("Ctrl+F") && helpText.includes("/copy"));
+}
+// ── REPL mode ─────────────────────────────────────────────────────────────
+{
+  check("repl: parser splits commands, prompts and blanks",
+    parseReplInput("  /model kilo/x  ").type === "command" &&
+    parseReplInput("/model kilo/x").name === "model" &&
+    parseReplInput("/model kilo/x").args === "kilo/x" &&
+    parseReplInput("hello there").type === "prompt" &&
+    parseReplInput("   ").type === "empty");
+  check("repl: --repl is documented in the CLI help", fs.readFileSync(new URL("../src/index.js", import.meta.url), "utf8").includes("--repl"));
+
+  const replTmp = fs.mkdtempSync(path.join(os.tmpdir(), "freechat-repl-"));
+  const prevCfg = process.env.FREECHAT_TUI_CONFIG;
+  const prevData = process.env.FREECHAT_TUI_DATA;
+  process.env.FREECHAT_TUI_CONFIG = path.join(replTmp, "config");
+  process.env.FREECHAT_TUI_DATA = path.join(replTmp, "data");
+  try {
+    const fakeModels = [
+      { gate: "kilo", id: "k/free", free: true, caps: ["tools"], ctx: 1000, label: "k/free", reasoningOptions: ["low", "high"] },
+      { gate: "kilo", id: "k/other", free: true, caps: [], ctx: 2000, label: "k/other" },
+    ];
+    let out = "";
+    let lastReq = null;
+    const fakeStream = async (req) => {
+      lastReq = req;
+      req.onToken("Hello ");
+      req.onToken("world");
+      return { text: "Hello world", model: "k/free" };
+    };
+    const session = new ReplSession({
+      models: fakeModels,
+      streamChat: fakeStream,
+      write: (s) => { out += String(s); },
+    });
+    await session.init();
+    check("repl: init selects a usable model and starts a saved chat",
+      session.model === "k/free" && !!session.chat && store.loadChats().chats.some((c) => c.id === session.chat.id));
+    await session.handleLine("hello repl");
+    check("repl: streams the reply through the shared chat pipeline",
+      out.includes("assistant> Hello world") && lastReq.model === "k/free" &&
+      lastReq.messages[0].role === "system" && lastReq.messages.at(-1).content === "hello repl" &&
+      Array.isArray(lastReq.tools));
+    const saved = store.loadChats().chats.find((c) => c.id === session.chat.id);
+    check("repl: persists user + assistant turns with an auto title",
+      saved?.title === "hello repl" && saved.messages.length === 2 && saved.messages[1].content === "Hello world");
+
+    out = "";
+    await session.handleLine("/models");
+    check("repl: /models lists visible models", out.includes("kilo/k/free") && out.includes("kilo/k/other"));
+    await session.handleLine("/model 2");
+    check("repl: /model <n> switches the active model", session.model === "k/other" && session.cfg.settings.model === "k/other");
+    await session.handleLine("/effort high");
+    check("repl: /effort validates and saves effort", session.effort === "high" && session.cfg.settings.effort === "high");
+    await session.handleLine("/key google test-key");
+    const cfgNow = store.loadConfig();
+    check("repl: /key saves without echoing the key", cfgNow.keys.google === "test-key" && !out.includes("test-key"));
+    await session.handleLine("/key google -");
+    check("repl: /key - clears the saved key", !store.loadConfig().keys.google);
+    await session.handleLine("/new");
+    const activeNew = session.chat.id;
+    await session.handleLine("/chats");
+    await session.handleLine("/switch 2");
+    check("repl: /new + /chats + /switch move between saved chats", activeNew !== session.chat.id && session.chat.messages.length === 2);
+    check("repl: /tools lists core tools", (await (async () => { out = ""; await session.handleLine("/tools"); return out.includes("get_weather"); })()));
+    const exitOk = await session.handleLine("/exit");
+    check("repl: /exit ends the session", exitOk === false && session.exited === true);
+
+    // Failed reply leaves an actionable failed turn and the next prompt still works.
+    let failOut = "";
+    let calls = 0;
+    const failingStream = async (req) => {
+      calls += 1;
+      if (calls === 1) throw new chatApi.ChatError("rate limited", { kind: "rate", status: 429 });
+      req.onToken("recovered");
+      return { text: "recovered" };
+    };
+    const s2 = new ReplSession({ models: fakeModels, streamChat: failingStream, write: (s) => { failOut += String(s); } });
+    await s2.init();
+    await s2.handleLine("first try");
+    check("repl: a failed stream reports the error and persists a failed turn",
+      failOut.includes("Error: rate limited") && s2.chat.messages.at(-1).failed === true);
+    await s2.handleLine("second try");
+    check("repl: the next prompt recovers after a failed turn", s2.chat.messages.at(-1).content === "recovered" && !s2.chat.messages.at(-1).failed);
+
+    // runRepl wiring over plain streams: commands + exit.
+    const stdin = new PassThrough();
+    const stdout = new PassThrough();
+    let piped = "";
+    stdout.on("data", (d) => { piped += d.toString(); });
+    const running = runRepl({ models: fakeModels, stdin, stdout, stderr: stdout });
+    stdin.write("/help\n/exit\n");
+    stdin.end();
+    await running;
+    check("repl: runRepl reads plain streams and exits cleanly", piped.includes("FreeChat TUI REPL") && piped.includes("Commands:") && piped.includes("Bye."));
+  } finally {
+    process.env.FREECHAT_TUI_CONFIG = prevCfg;
+    process.env.FREECHAT_TUI_DATA = prevData;
+    fs.rmSync(replTmp, { recursive: true, force: true });
+  }
 }
 for (const [k, v] of Object.entries(envBackup)) process.env[k] = v;
 

@@ -36,12 +36,23 @@ bundler and no native module to install.
 
 ```sh
 freechat-tui                       start the TUI
+freechat-tui --repl                line-based REPL mode (plain stdin/stdout)
 freechat-tui --list-gateways       show every gateway and whether it needs a key
 freechat-tui --list-models [gw]    fetch live catalogs and print free models
 freechat-tui --list-models --all   include paid models
 freechat-tui --version
 freechat-tui --help
 ```
+
+### REPL mode
+
+`freechat-tui --repl` runs the same chats, keys, model catalogs, tools and
+streaming without the full-screen TUI — one line per prompt over plain
+stdin/stdout, so it works in pipes and terminals that dislike alt-screen.
+Commands: `/models`, `/model <gate|n>`, `/effort`, `/key <gateway> <key>`, `/new`,
+`/chats`, `/switch`, `/clear`, `/tools`, `/refresh`, `/help`, `/exit`. Ctrl+C
+stops a streaming reply (press twice when idle to exit). Tool approval questions
+reuse the same input line (`y`/`n`).
 
 ### Keys
 
