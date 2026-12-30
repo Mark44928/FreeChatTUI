@@ -709,6 +709,26 @@ function linesFit(lines, width) {
   check("streaming empty assistant shows an indicator", streaming.render(40).join("\n").includes("…"));
 }
 {
+  const plain = (s) => String(s).replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, "");
+  const code = "def f():\n\tif True:\n\t\treturn \"    spaced\"\n\t# end";
+  const content = "Before\n\n```python\n" + code + "\n```\n\nAfter";
+  const view = new MessageView({ role: "assistant", content, ts: 1 });
+  const lines = view.render(80);
+  const flat = lines.map(plain);
+  const ifLine = flat.find((l) => l.includes("if True:"));
+  const retLine = flat.find((l) => l.includes("return"));
+  check("code blocks keep tab indentation (tab stops expanded) without reflow",
+    !!ifLine && ifLine.startsWith("      if True:") && !!retLine &&
+    retLine.startsWith("          return") && retLine.includes("\"    spaced\""));
+  check("code block surrounding prose still renders within width",
+    linesFit(lines, 80) && flat.some((l) => l.includes("Before")) && flat.some((l) => l.includes("After")));
+  const longCode = "const s = \"" + "x".repeat(200) + "\";";
+  const v2 = new MessageView({ role: "assistant", content: "```js\n" + longCode + "\n```", ts: 1 });
+  const l2 = v2.render(40);
+  check("long code lines truncate at width instead of wrapping",
+    linesFit(l2, 40) && l2.map(plain).filter((l) => l.includes("const s")).length === 1);
+}
+{
   const line = new LineView(() => "x".repeat(200));
   check("LineView truncates to width", visibleWidth(line.render(30)[0]) <= 30);
 }
@@ -1322,6 +1342,39 @@ for (const k of Object.keys(process.env)) {
   app.deletePrompt(app.savedPrompts()[0].title);
   check("prompts: slash command advertised in the command list", fs.readFileSync(new URL("../src/app.js", import.meta.url), "utf8").includes('{ name: "prompts",'));
 }
+// ── Mini Apps library (saved HTML apps from ```html fences) ───────────────
+{
+  const norm = store.normalizeMiniApps([
+    { id: "a", title: "  Calc  ", code: "<h1>Calc</h1>", version: 2 },
+    { id: "a", title: "dup", code: "<h1>dup</h1>" },
+    { id: "", title: "No id", code: "x" },
+    { id: "b", title: "", code: "x" },
+    { id: "c", title: "Empty code", code: "  " },
+    null,
+    { id: "d", title: "D", code: "<h1>D</h1>", version: 0 },
+  ]);
+  check("miniapps: normalize trims, dedupes ids and drops bad rows", norm.length === 2 && norm[0].title === "Calc" && norm[0].version === 2 && norm[1].version === 1);
+  const blocks = store.extractMiniAppBlocks("intro\n```html\n<h1>Calc</h1>\n```\n```js\nconst x = 1;\n```\n```mini-app\n<button>Hi</button>\n```");
+  check("miniapps: html fences are extracted, other languages ignored", blocks.length === 2 && blocks[0] === "<h1>Calc</h1>" && blocks[1] === "<button>Hi</button>");
+  check("miniapps: title comes from <title>, then <h1>, else Mini App",
+    store.miniAppTitle("<title>Timer</title><h1>Nope</h1>") === "Timer" && store.miniAppTitle("<h1>Hello <b>World</b></h1>") === "Hello World" && store.miniAppTitle("<canvas></canvas>") === "Mini App");
+
+  const cfg = store.loadConfig();
+  cfg.miniapps = [];
+  store.saveConfig(cfg);
+  const first = store.saveMiniAppsFromText(cfg, "```html\n<h1>Calc</h1><script>1</script>\n```");
+  check("miniapps: reply text saves a v1 app to config", first.length === 1 && first[0].version === 1 && store.loadConfig().miniapps.length === 1);
+  const same = store.saveMiniAppsFromText(cfg, "```html\n<h1>Calc</h1><script>1</script>\n```");
+  check("miniapps: same code does not bump the version", same[0].version === 1 && store.loadConfig().miniapps.length === 1);
+  const second = store.saveMiniAppsFromText(cfg, "```html\n<h1>Calc</h1><script>2</script>\n```");
+  check("miniapps: changed code under the same title bumps the version", second[0].version === 2 && second[0].id === first[0].id && store.loadConfig().miniapps.length === 1);
+
+  const app = new App({ terminal: fakeTerminal() });
+  check("miniapps: findMiniApp matches by name and number", app.findMiniApp("calc")?.title === "Calc" && app.findMiniApp("1")?.title === "Calc");
+  await app.runCommand("/apps rm Calc");
+  check("miniapps: /apps rm removes + persists", app.savedMiniApps().length === 0 && store.loadConfig().miniapps.length === 0);
+  check("miniapps: slash command + completion capture wired", fs.readFileSync(new URL("../src/app.js", import.meta.url), "utf8").includes('{ name: "apps",') && fs.readFileSync(new URL("../src/app.js", import.meta.url), "utf8").includes("store.saveMiniAppsFromText(this.cfg, assistant.content"));
+}
 // ── REPL mode ─────────────────────────────────────────────────────────────
 {
   check("repl: parser splits commands, prompts and blanks",
@@ -1416,6 +1469,22 @@ for (const k of Object.keys(process.env)) {
     check("repl: /prompt <n> sends the saved prompt", s2.chat.messages.at(-2).content === "second try" && s2.chat.messages.at(-1).content === "recovered");
     await s2.handleLine("/prompt rm my saved");
     check("repl: /prompt rm deletes the saved prompt", store.loadConfig().prompts.length === 0);
+    s2.cfg.miniapps = [{ id: "m1", title: "Calc", code: "<h1>Calc</h1>", version: 2, ts: 1 }];
+    failOut = "";
+    await s2.handleLine("/apps");
+    check("repl: /apps lists saved Mini Apps", failOut.includes("Mini Apps") && failOut.includes("Calc") && failOut.includes("v2"));
+    await s2.handleLine("/apps rm Calc");
+    check("repl: /apps rm deletes a saved Mini App", store.loadConfig().miniapps.length === 0);
+    let appOut = "";
+    const appReply = async (req) => {
+      req.onToken("```html\n<h1>Hi</h1>\n```");
+      return { text: "```html\n<h1>Hi</h1>\n```" };
+    };
+    const s3 = new ReplSession({ models: fakeModels, streamChat: appReply, write: (s) => { appOut += String(s); } });
+    await s3.init();
+    await s3.handleLine("make a tiny app");
+    check("repl: an HTML app fence in a reply is saved to the library", appOut.includes("Mini App saved: Hi") && store.loadConfig().miniapps.some((a) => a.title === "Hi"));
+    check("repl: /help documents the apps command", await (async () => { appOut = ""; await s3.handleLine("/help"); return appOut.includes("/apps"); })());
 
     // Theme visuals: color mode gets ANSI styling, piped mode stays clean.
     let visOut = "";

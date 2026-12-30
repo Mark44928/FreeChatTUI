@@ -4,6 +4,21 @@ All notable changes to FreeChat TUI are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/), and this project adheres to
 [Semantic Versioning](https://semver.org/).
 
+## [0.4.0] - 2026-12-30
+
+### Added
+- Mini Apps library: fenced `html` / `mini-app` / `app` blocks in replies are
+  saved automatically to the config (`miniapps`, up to 30, validated, same-title
+  updates bump the version). `/apps` opens a picker that writes the HTML to the
+  data dir and opens it in a browser (`termux-open` / `xdg-open` / `open`);
+  `/apps open|export|copy|rm <n|name>` work directly. REPL supports `/apps`,
+  `/apps open`, `/apps export`, `/apps rm`.
+
+### Fixed
+- Code blocks preserve tabs and spaces: fenced code is split out of pi-tui's
+  markdown renderer, tabs expand to 4-column tab stops, and long lines truncate
+  at the terminal width instead of being reflowed.
+
 ## [0.3.0] - 2026-12-30
 
 ### Added

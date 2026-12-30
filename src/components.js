@@ -137,12 +137,113 @@ export class WelcomeView {
   }
 }
 
+// Expand tabs to tab stops (width 4) before highlighting so code indentation
+// survives terminals that render tabs unpredictably.
+export function expandTabs(line, size = 4) {
+  const s = String(line ?? "");
+  if (!s.includes("\t")) return s;
+  let out = "";
+  let col = 0;
+  for (const ch of s) {
+    if (ch === "\t") {
+      const n = size - (col % size);
+      out += " ".repeat(n);
+      col += n;
+    } else {
+      out += ch;
+      col += 1;
+    }
+  }
+  return out;
+}
+
+// Code-safe markdown: pi-tui's Markdown replaces tabs globally and soft-wraps
+// code lines, which mangles indentation. Fenced blocks are split out first and
+// rendered directly (tab expansion + truncation, never reflow), while prose
+// keeps pi-tui's markdown renderer.
+export class RichMarkdown {
+  constructor(theme) {
+    this.theme = theme;
+    this.md = new Markdown("", 1, 0, theme, undefined, { transform: transformTaskLists });
+    this.text = "";
+    this.cachedText = null;
+    this.cachedWidth = 0;
+    this.cachedLines = [];
+  }
+  setText(text) {
+    this.text = String(text ?? "");
+  }
+  invalidate() {
+    this.md.invalidate();
+    this.cachedText = null;
+  }
+  render(width) {
+    if (this.cachedText === this.text && this.cachedWidth === width) return this.cachedLines;
+    const lines = [];
+    const src = this.text;
+    if (!src || !src.trim()) {
+      this.cachedText = this.text;
+      this.cachedWidth = width;
+      this.cachedLines = [];
+      return [];
+    }
+    const rows = src.split("\n");
+    const buf = [];
+    const flush = () => {
+      const chunk = buf.join("\n").trim();
+      buf.length = 0;
+      if (!chunk) return;
+      this.md.setText(chunk);
+      lines.push(...this.md.render(width));
+    };
+    for (let i = 0; i < rows.length; ) {
+      const open = /^\s*(`{3,}|~{3,})\s*([^\s`]*)\s*$/.exec(rows[i]);
+      if (!open) {
+        buf.push(rows[i]);
+        i++;
+        continue;
+      }
+      flush();
+      const fenceChar = open[1][0];
+      const fenceLen = open[1].length;
+      const closeRe = new RegExp("^\\s*" + (fenceChar === "`" ? "`" : "~") + "{" + fenceLen + ",}\\s*$");
+      const lang = (open[2] || "").trim();
+      const code = [];
+      i++;
+      while (i < rows.length && !closeRe.test(rows[i])) {
+        code.push(rows[i]);
+        i++;
+      }
+      if (i < rows.length) i++;
+      lines.push(...this.renderCode(code, lang, width));
+      lines.push("");
+    }
+    flush();
+    this.cachedText = this.text;
+    this.cachedWidth = width;
+    this.cachedLines = lines;
+    return lines;
+  }
+  renderCode(codeRows, lang, width) {
+    const theme = this.theme;
+    const indent = theme.codeBlockIndent ?? "  ";
+    const expanded = codeRows.map((line) => expandTabs(line));
+    const styled = theme.highlightCode
+      ? theme.highlightCode(expanded.join("\n"), lang)
+      : expanded.map((line) => theme.codeBlock(line));
+    const out = [truncateToWidth(theme.codeBlockBorder("```" + lang), width)];
+    for (const line of styled) out.push(truncateToWidth(indent + line, width));
+    out.push(truncateToWidth(theme.codeBlockBorder("```"), width));
+    return out;
+  }
+}
+
 export class MessageView {
   constructor(msg, opts = {}) {
     this.msg = msg;
     this.modelLabel = opts.modelLabel || "";
     this.showReasoning = opts.showReasoning !== false;
-    this.md = new Markdown("", 1, 0, markdownTheme(), undefined, { transform: transformTaskLists });
+    this.md = new RichMarkdown(markdownTheme());
     this.lastContent = null;
     this.cached = null;
     this.cachedWidth = 0;

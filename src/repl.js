@@ -4,6 +4,9 @@
 // it works over plain pipes, tmux panes and terminals without alt-screen.
 import readline from "node:readline";
 import process from "node:process";
+import fs from "node:fs";
+import path from "node:path";
+import { spawnSync } from "node:child_process";
 import * as core from "./core.js";
 import * as chatApi from "./chat.js";
 import * as store from "./store.js";
@@ -45,6 +48,9 @@ const REPL_HELP = `Commands:
   /prompt <n|name>       send a saved prompt
   /prompt save <name>    save the last prompt you sent
   /prompt rm <name>      delete a saved prompt
+  /apps                  list saved Mini Apps
+  /apps open <n|name>    open a Mini App in the browser
+  /apps rm <n|name>      delete a saved Mini App
   /refresh               refresh model catalogs
   /exit, /quit           leave the REPL
 
@@ -538,6 +544,10 @@ export class ReplSession {
       const elapsed = Math.max(0, Date.now() - t0) / 1000;
       const tok = assistant.content ? Math.ceil(assistant.content.length / 4) : 0;
       this.print("  " + T.dim(`${elapsed.toFixed(1)}s${tok ? ` · ~${tok} tok` : ""}`));
+      const savedApps = store.saveMiniAppsFromText(this.cfg, assistant.content || "");
+      if (savedApps.length) {
+        this.print("  " + T.ok(T.iconGap("check", T.ok) + `Mini App saved: ${savedApps[0].title} — /apps open`));
+      }
       chat.updated = Date.now();
       this.saveChats();
     } catch (err) {
@@ -727,6 +737,60 @@ export class ReplSession {
           return true;
         }
         await this.send(hit.text);
+        return true;
+      }
+      case "apps":
+      case "app": {
+        const apps = Array.isArray(this.cfg.miniapps) ? this.cfg.miniapps : [];
+        if (!arg || arg.toLowerCase() === "list") {
+          if (!apps.length) {
+            this.print("  " + T.muted("No saved Mini Apps yet. Ask for a single-file HTML app; it is saved automatically."));
+            return true;
+          }
+          this._lastApps = apps;
+          this.print("");
+          this.print(T.bold(T.accent(T.iconGap("bulb", T.accent) + `Mini Apps (${apps.length})`)));
+          apps.slice(0, 40).forEach((a, i) => {
+            this.print(`  ${T.muted(String(i + 1).padStart(2) + ".")} ${T.ink(a.title)} ${T.muted(`v${a.version} · ${Math.ceil(a.code.length / 1024)} KB`)}`);
+          });
+          this.print(T.muted("  Use /apps open <n|name> or /apps rm <n|name>."));
+          return true;
+        }
+        const m = arg.match(/^(open|export|rm|del|delete)\s+([\s\S]+)$/i);
+        if (!m) {
+          this.print("  " + T.muted("Usage: /apps | /apps open <n|name> | /apps export <n|name> | /apps rm <n|name>"));
+          return true;
+        }
+        const act = m[1].toLowerCase();
+        const q = m[2].trim().toLowerCase();
+        const app = /^\d+$/.test(q)
+          ? (this._lastApps || apps)[Number(q) - 1]
+          : apps.find((a) => a.title.toLowerCase() === q) || apps.find((a) => a.title.toLowerCase().startsWith(q));
+        if (!app) {
+          this.print("  " + T.warn(T.iconGap("warn", T.warn) + `No saved Mini App "${m[2]}". Run /apps.`));
+          return true;
+        }
+        if (act === "rm" || act === "del" || act === "delete") {
+          this.cfg.miniapps = apps.filter((a) => a !== app);
+          store.saveConfig(this.cfg);
+          this.print("  " + T.ok(T.iconGap("check", T.ok) + "Deleted Mini App: ") + T.accent(app.title));
+          return true;
+        }
+        const dir = path.join(store.dataDir(), "miniapps");
+        fs.mkdirSync(dir, { recursive: true });
+        const file = path.join(dir, `${app.id}.html`);
+        fs.writeFileSync(file, app.code, "utf8");
+        if (act === "export") {
+          this.print("  " + T.ok(T.iconGap("check", T.ok) + "Saved Mini App: ") + T.accent(file));
+          return true;
+        }
+        for (const cmd of ["termux-open", "xdg-open", "open"]) {
+          const res = spawnSync(cmd, [file], { stdio: "ignore" });
+          if (res && res.error && res.error.code === "ENOENT") continue;
+          this.print("  " + T.ok(T.iconGap("check", T.ok) + "Opening Mini App: ") + T.accent(app.title));
+          return true;
+        }
+        this.print("  " + T.warn(T.iconGap("warn", T.warn) + `Saved Mini App to ${file} — open it in a browser.`));
         return true;
       }
       case "models": {

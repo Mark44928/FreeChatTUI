@@ -53,9 +53,9 @@ It keeps the TUI look: the active theme and icons, figlet banner, styled
 prompt, live thinking spinner, thought summary, tool activity lines, source
 chips, boxed error cards and colored command tables (piped output stays plain).
 Commands: `/models`, `/model <gate|n>`, `/effort`, `/key <gateway> <key>`, `/new`,
-`/chats`, `/switch`, `/clear`, `/tools`, `/prompts`, `/prompt`, `/refresh`,
-`/help`, `/exit`. Ctrl+C stops a streaming reply (press twice when idle to
-exit). Tool approval questions reuse the same input line (`y`/`n`).
+`/chats`, `/switch`, `/clear`, `/tools`, `/prompts`, `/prompt`, `/apps`,
+`/refresh`, `/help`, `/exit`. Ctrl+C stops a streaming reply (press twice when
+idle to exit). Tool approval questions reuse the same input line (`y`/`n`).
 
 ### Prompt library
 
@@ -65,6 +65,23 @@ searchable picker (or `/prompt <n|name>` loads one straight into the composer),
 and `/prompt rm <name>` deletes it. In REPL mode `/prompt save <name>` saves the
 last prompt you sent and `/prompt <n|name>` sends the saved prompt. The command
 palette also has "Prompt library…" and "Save composer as prompt…".
+
+### Mini Apps library
+
+Assistant replies that include a fenced `html` (or `mini-app` / `app`) block —
+single-file interactive apps, per the system prompt — are captured
+automatically into the config's `miniapps` list (up to 30, validated on load;
+same-title updates bump the version). `/apps` opens a searchable picker and
+Enter writes the app to `~/.local/share/freechat-tui/miniapps/<id>.html` and
+opens it with `termux-open`, `xdg-open` or `open` (falling back to printing the
+path). `/apps open <n|name>`, `/apps export <n|name>`, `/apps copy <n|name>`
+and `/apps rm <n|name>` work without the picker. In REPL mode `/apps` lists
+saved apps, `/apps open <n|name>` writes/opens one, and `/apps rm` deletes it.
+
+Code blocks in messages now render with exact indentation: fenced blocks are
+split out of the markdown renderer, tabs expand to 4-column tab stops, spaces
+are preserved, and long lines are truncated at the terminal width instead of
+being soft-wrapped/reflowed.
 
 ### Keys
 

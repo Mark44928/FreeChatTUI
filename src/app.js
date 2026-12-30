@@ -134,6 +134,7 @@ const SLASH_COMMANDS = [
   { name: "find", description: "Find messages in this chat (Ctrl+F)" },
   { name: "copy", description: "Copy a message: /copy [last|user|N]" },
   { name: "prompts", description: "Prompt library: /prompts | /prompt save <name> | /prompt rm <name> | /prompt <name>" },
+  { name: "apps", description: "Mini Apps library: /apps | /apps open <name> | /apps copy <name> | /apps rm <name>" },
   { name: "refresh", description: "Refresh model catalogs" },
   { name: "help", description: "Show keys and commands" },
   { name: "quit", description: "Quit FreeChat TUI" },
@@ -1531,6 +1532,7 @@ export class App {
       ["copy", "Duplicate chat", "Fork a copy of this chat", () => this.forkChat()],
       ["bulb", "Prompt library…", "Reuse saved prompts (/prompts)", () => this.openPromptPicker()],
       ["copy", "Save composer as prompt…", "Reuse the current composer text later", () => this.promptSaveName()],
+      ["bulb", "Mini Apps…", "Saved HTML apps from replies (/apps)", () => this.openMiniAppsPicker()],
       ["trash", "Delete chat…", "Remove this chat (undo from the palette)", () => this.confirmDeleteChat()],
       ["trash", "Clear all saved chats…", "Delete every saved chat (secret chats stay)", () => this.confirmClearAllChats()],
       ["download", "Export chat as Markdown", "Write a .md file", () => this.exportChat("md")],
@@ -2137,6 +2139,10 @@ export class App {
       case "prompts":
         this.promptCommand(rest);
         return true;
+      case "app":
+      case "apps":
+        this.miniAppsCommand(rest);
+        return true;
       case "retry":
         this.regenerateLast();
         return true;
@@ -2338,6 +2344,98 @@ export class App {
           this.editor.setText(p.text);
           this.notify(`Prompt loaded: ${p.title}`, "ok", 1800);
         }
+      },
+      onCancel: () => this.closeOverlay(),
+    });
+    this.showOverlay(picker);
+  }
+
+  // ── Mini Apps library ──────────────────────────────────────────────────
+  savedMiniApps() {
+    return Array.isArray(this.cfg.miniapps) ? this.cfg.miniapps : [];
+  }
+  findMiniApp(name) {
+    const q = String(name || "").trim().toLowerCase();
+    if (!q) return null;
+    if (/^\d+$/.test(q)) return this.savedMiniApps()[Number(q) - 1] || null;
+    return this.savedMiniApps().find((a) => a.title.toLowerCase() === q) ||
+      this.savedMiniApps().find((a) => a.title.toLowerCase().startsWith(q)) || null;
+  }
+  miniAppsCommand(rest) {
+    const arg = String(rest || "").trim();
+    if (!arg || arg.toLowerCase() === "list") {
+      this.openMiniAppsPicker();
+      return;
+    }
+    const m = arg.match(/^(open|copy|rm|del|delete|export)\s+([\s\S]+)$/i);
+    if (!m) {
+      this.notify("Usage: /apps | /apps open <n|name> | /apps copy <n|name> | /apps rm <n|name>", "info", 5000);
+      return;
+    }
+    const act = m[1].toLowerCase();
+    const app = this.findMiniApp(m[2].trim());
+    if (!app) {
+      this.notify(`No saved Mini App "${m[2]}". /apps lists them.`, "warn", 3000);
+      return;
+    }
+    if (act === "open") {
+      this.openMiniAppExternally(app);
+    } else if (act === "copy") {
+      if (copyTextToClipboard(app.code)) this.notify(`Copied ${app.title} HTML.`, "ok", 2000);
+      else this.notify("Clipboard helper not found — use /apps export.", "warn", 3000);
+    } else if (act === "export") {
+      const file = this.miniAppFile(app);
+      this.notify(`Saved Mini App: ${file}`, "ok", 4000);
+    } else {
+      this.cfg.miniapps = this.savedMiniApps().filter((a) => a !== app);
+      store.saveConfig(this.cfg);
+      this.notify(`Deleted Mini App: ${app.title}`, "ok", 2000);
+    }
+  }
+  miniAppFile(app) {
+    const dir = path.join(store.dataDir(), "miniapps");
+    fs.mkdirSync(dir, { recursive: true });
+    const file = path.join(dir, `${app.id}.html`);
+    fs.writeFileSync(file, app.code, "utf8");
+    return file;
+  }
+  openMiniAppExternally(app) {
+    const file = this.miniAppFile(app);
+    for (const cmd of ["termux-open", "xdg-open", "open"]) {
+      const res = spawnSync(cmd, [file], { stdio: "ignore" });
+      if (!res || (res.error && res.error.code === "ENOENT")) continue;
+      this.notify(`Opening ${app.title} in your browser…`, "ok", 2500);
+      return file;
+    }
+    this.notify(`Saved Mini App to ${file} — open it in a browser.`, "warn", 5000);
+    return file;
+  }
+  openMiniAppsPicker() {
+    if (this.tui.hasOverlay()) return;
+    const apps = this.savedMiniApps();
+    if (!apps.length) {
+      this.notify("No saved Mini Apps yet. Ask for a single-file HTML app; it is saved automatically.", "info", 4000);
+      return;
+    }
+    const picker = new SearchPicker({
+      title: "Mini Apps — type to filter",
+      hint: "↑↓ choose · Enter open in browser · Esc cancel",
+      getItems: (q) => {
+        const needle = String(q || "").trim().toLowerCase();
+        return apps
+          .map((a, i) => ({ a, i }))
+          .filter(({ a }) => !needle || `${a.title}\n${a.code}`.toLowerCase().includes(needle))
+          .map(({ a, i }) => ({
+            value: String(i),
+            label: `${a.title}  v${a.version}`,
+            description: `${a.code.split("\n").length} lines · ${Math.ceil(a.code.length / 1024)} KB`,
+          }));
+      },
+      maxVisible: this.maxListRows(),
+      onSelect: (item) => {
+        const app = apps[Number(item.value)];
+        this.closeOverlay();
+        if (app) this.openMiniAppExternally(app);
       },
       onCancel: () => this.closeOverlay(),
     });
@@ -2895,8 +2993,13 @@ export class App {
         }
       }
       delete assistant.streaming;
+      const savedApps = store.saveMiniAppsFromText(this.cfg, assistant.content || "");
       this.saveChats();
-      this.notify("Reply complete.", "info", 1500);
+      this.notify(
+        savedApps.length ? `Reply complete · Mini App saved: ${savedApps[0].title} (/apps)` : "Reply complete.",
+        savedApps.length ? "ok" : "info",
+        savedApps.length ? 4000 : 1500
+      );
     } catch (err) {
       delete assistant.streaming;
       if (err && err.name === "AbortError") {

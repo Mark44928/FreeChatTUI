@@ -26,6 +26,7 @@ export function dataDir() {
 export const DEFAULT_CONFIG = {
   keys: {},
   prompts: [],
+  miniapps: [],
   custom: { base: "", models: [] },
   github: { token: "", readonly: true },
   settings: {
@@ -170,6 +171,89 @@ export function normalizePrompts(raw) {
   return out;
 }
 
+// Mini Apps library: the single-file HTML apps the model returns in ```html
+// fences (see core.js instructions). Rows are validated on load; same-title
+// updates keep the id and bump the version, like the web app's fc-miniapps.
+export const MINIAPP_CAP = 30;
+export function normalizeMiniApps(raw) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  const seen = new Set();
+  for (const a of raw) {
+    if (!a || typeof a !== "object") continue;
+    const id = String(a.id || "").trim();
+    const title = String(a.title || "").replace(/\s+/g, " ").trim().slice(0, 80);
+    const code = String(a.code || "").trim().slice(0, 500000);
+    const version = Number.isFinite(Number(a.version)) && Number(a.version) > 0 ? Math.floor(Number(a.version)) : 1;
+    if (!id || !title || !code || seen.has(id)) continue;
+    seen.add(id);
+    out.push({ id, title, code, version, ts: Number(a.ts) || 0 });
+    if (out.length >= MINIAPP_CAP) break;
+  }
+  return out;
+}
+export function extractMiniAppBlocks(markdown) {
+  const rows = String(markdown || "").split("\n");
+  const out = [];
+  for (let i = 0; i < rows.length; i++) {
+    const open = /^\s*(`{3,}|~{3,})\s*([^\s`]*)\s*$/.exec(rows[i]);
+    if (!open) continue;
+    const lang = open[2].toLowerCase();
+    const fenceChar = open[1][0];
+    const fenceLen = open[1].length;
+    const closeRe = new RegExp("^\\s*" + (fenceChar === "`" ? "`" : "~") + "{" + fenceLen + ",}\\s*$");
+    const body = [];
+    let j = i + 1;
+    while (j < rows.length && !closeRe.test(rows[j])) body.push(rows[j++]);
+    i = j;
+    if (!["html", "htm", "mini-app", "app"].includes(lang)) continue;
+    const code = body.join("\n").trim();
+    if (code) out.push(code);
+  }
+  return out;
+}
+export function miniAppTitle(code) {
+  const src = String(code || "");
+  const title = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(src);
+  const h1 = /<h1[^>]*>([\s\S]*?)<\/h1>/i.exec(src);
+  const raw = (title && title[1]) || (h1 && h1[1]) || "";
+  const clean = raw.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+  return clean ? clean.slice(0, 60) : "Mini App";
+}
+export function saveMiniAppsFromText(cfg, text) {
+  const blocks = extractMiniAppBlocks(text);
+  if (!blocks.length || !cfg) return [];
+  const apps = normalizeMiniApps(cfg.miniapps);
+  const saved = [];
+  for (const code of blocks) {
+    const title = miniAppTitle(code);
+    const existing = apps.find((a) => a.title.toLowerCase() === title.toLowerCase());
+    if (existing && existing.code === code) {
+      saved.push(existing);
+      continue;
+    }
+    if (existing) {
+      apps.splice(apps.indexOf(existing), 1);
+      const entry = { ...existing, code, version: existing.version + 1, ts: Date.now() };
+      apps.unshift(entry);
+      saved.push(entry);
+    } else {
+      const entry = {
+        id: "ma" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+        title,
+        code,
+        version: 1,
+        ts: Date.now(),
+      };
+      apps.unshift(entry);
+      saved.push(entry);
+    }
+  }
+  cfg.miniapps = apps.slice(0, MINIAPP_CAP);
+  saveConfig(cfg);
+  return saved;
+}
+
 export function loadConfig() {
   const saved = readJson(configFile());
   const cfg = structuredClone(DEFAULT_CONFIG);
@@ -178,6 +262,7 @@ export function loadConfig() {
       for (const [k, v] of Object.entries(saved.keys)) if (typeof v === "string") cfg.keys[k] = v;
     }
     cfg.prompts = normalizePrompts(saved.prompts);
+    cfg.miniapps = normalizeMiniApps(saved.miniapps);
     if (saved.custom && typeof saved.custom === "object") {
       cfg.custom.base = String(saved.custom.base || "");
       cfg.custom.models = Array.isArray(saved.custom.models)
