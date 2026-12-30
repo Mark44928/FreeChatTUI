@@ -133,6 +133,7 @@ const SLASH_COMMANDS = [
   { name: "theme", description: "Switch theme: /theme <name>" },
   { name: "find", description: "Find messages in this chat (Ctrl+F)" },
   { name: "copy", description: "Copy a message: /copy [last|user|N]" },
+  { name: "prompts", description: "Prompt library: /prompts | /prompt save <name> | /prompt rm <name> | /prompt <name>" },
   { name: "refresh", description: "Refresh model catalogs" },
   { name: "help", description: "Show keys and commands" },
   { name: "quit", description: "Quit FreeChat TUI" },
@@ -1528,6 +1529,8 @@ export class App {
       ["pencil", "Rename chat…", "Set this chat's title", () => this.promptRename()],
       ["star", "Pin / unpin chat", "Pinned chats sort first", () => this.togglePin()],
       ["copy", "Duplicate chat", "Fork a copy of this chat", () => this.forkChat()],
+      ["bulb", "Prompt library…", "Reuse saved prompts (/prompts)", () => this.openPromptPicker()],
+      ["copy", "Save composer as prompt…", "Reuse the current composer text later", () => this.promptSaveName()],
       ["trash", "Delete chat…", "Remove this chat (undo from the palette)", () => this.confirmDeleteChat()],
       ["trash", "Clear all saved chats…", "Delete every saved chat (secret chats stay)", () => this.confirmClearAllChats()],
       ["download", "Export chat as Markdown", "Write a .md file", () => this.exportChat("md")],
@@ -2130,6 +2133,10 @@ export class App {
       case "pin":
         this.togglePin();
         return true;
+      case "prompt":
+      case "prompts":
+        this.promptCommand(rest);
+        return true;
       case "retry":
         this.regenerateLast();
         return true;
@@ -2212,6 +2219,129 @@ export class App {
       default:
         return false;
     }
+  }
+
+  // ── prompt library ──────────────────────────────────────────────────────
+  savedPrompts() {
+    return Array.isArray(this.cfg.prompts) ? this.cfg.prompts : [];
+  }
+  findPrompt(name) {
+    const q = String(name || "").trim().toLowerCase();
+    if (!q) return null;
+    return this.savedPrompts().find((p) => p.title.toLowerCase() === q) ||
+      this.savedPrompts().find((p) => p.title.toLowerCase().startsWith(q)) || null;
+  }
+  promptCommand(rest) {
+    const arg = String(rest || "").trim();
+    if (!arg) {
+      this.openPromptPicker();
+      return;
+    }
+    const save = arg.match(/^save(?:\s+([\s\S]+))?$/i);
+    if (save) {
+      this.savePrompt(save[1] || "");
+      return;
+    }
+    const rm = arg.match(/^(?:rm|del|delete)\s+([\s\S]+)$/i);
+    if (rm) {
+      this.deletePrompt(rm[1]);
+      return;
+    }
+    const hit = this.findPrompt(arg);
+    if (hit) {
+      this.editor.setText(hit.text);
+      this.notify(`Prompt loaded: ${hit.title}`, "ok", 1800);
+      return;
+    }
+    this.notify(
+      `No saved prompt "${arg}". /prompt save <name> saves the composer text; /prompts lists them.`,
+      "warn",
+      5000
+    );
+  }
+  savePrompt(name) {
+    const text = String(this.editor.getText() || "").trim();
+    if (!text) {
+      this.notify("Type the prompt in the composer first, then save it.", "warn", 3000);
+      return false;
+    }
+    const prompts = this.savedPrompts().slice();
+    const dup = prompts.find((p) => p.text === text);
+    if (dup) {
+      this.notify(`Already saved as "${dup.title}".`, "info", 2500);
+      return false;
+    }
+    const title =
+      String(name || "").replace(/\s+/g, " ").trim().slice(0, 80) ||
+      text.replace(/\s+/g, " ").slice(0, 40);
+    prompts.unshift({ title, text });
+    this.cfg.prompts = prompts.slice(0, store.PROMPT_CAP || 50);
+    store.saveConfig(this.cfg);
+    this.notify(`Saved prompt: ${title}`, "ok", 2000);
+    return true;
+  }
+  deletePrompt(name) {
+    const hit = this.findPrompt(name);
+    if (!hit) {
+      this.notify(`No saved prompt "${name}".`, "warn", 2500);
+      return false;
+    }
+    this.cfg.prompts = this.savedPrompts().filter((p) => p !== hit);
+    store.saveConfig(this.cfg);
+    this.notify(`Deleted prompt: ${hit.title}`, "ok", 2000);
+    return true;
+  }
+  promptSaveName() {
+    if (!String(this.editor.getText() || "").trim()) {
+      this.notify("Type a prompt in the composer first.", "info", 2200);
+      return;
+    }
+    if (this.tui.hasOverlay()) return;
+    const dlg = new InputDialog({
+      title: "Save prompt as",
+      placeholder: "Prompt name",
+      hint: "Enter save · Esc cancel",
+      onSubmit: (v) => {
+        this.closeOverlay();
+        this.savePrompt(v);
+      },
+      onCancel: () => this.closeOverlay(),
+    });
+    this.showOverlay(dlg);
+  }
+  openPromptPicker() {
+    if (this.tui.hasOverlay()) return;
+    const prompts = this.savedPrompts();
+    if (!prompts.length) {
+      this.notify("No saved prompts yet. Type a prompt, then /prompt save <name>.", "info", 4000);
+      return;
+    }
+    const picker = new SearchPicker({
+      title: "Prompt library — type to filter",
+      hint: "↑↓ choose · Enter load into composer · Esc cancel",
+      getItems: (q) => {
+        const needle = String(q || "").trim().toLowerCase();
+        return prompts
+          .map((p, i) => ({ p, i }))
+          .filter(({ p }) => !needle || `${p.title}\n${p.text}`.toLowerCase().includes(needle))
+          .map(({ p, i }) => ({
+            value: String(i),
+            label: p.title,
+            description: p.text.replace(/\s+/g, " ").slice(0, 70),
+          }));
+      },
+      maxVisible: this.maxListRows(),
+      onSelect: (item) => {
+        const p = prompts[Number(item.value)];
+        this.closeOverlay();
+        if (p) {
+          this.editor.setText(p.text);
+          this.notify(`Prompt loaded: ${p.title}`, "ok", 1800);
+        }
+      },
+      onCancel: () => this.closeOverlay(),
+    });
+    this.showOverlay(picker);
   }
 
   promptRename() {

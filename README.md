@@ -53,9 +53,18 @@ It keeps the TUI look: the active theme and icons, figlet banner, styled
 prompt, live thinking spinner, thought summary, tool activity lines, source
 chips, boxed error cards and colored command tables (piped output stays plain).
 Commands: `/models`, `/model <gate|n>`, `/effort`, `/key <gateway> <key>`, `/new`,
-`/chats`, `/switch`, `/clear`, `/tools`, `/refresh`, `/help`, `/exit`. Ctrl+C
-stops a streaming reply (press twice when idle to exit). Tool approval questions
-reuse the same input line (`y`/`n`).
+`/chats`, `/switch`, `/clear`, `/tools`, `/prompts`, `/prompt`, `/refresh`,
+`/help`, `/exit`. Ctrl+C stops a streaming reply (press twice when idle to
+exit). Tool approval questions reuse the same input line (`y`/`n`).
+
+### Prompt library
+
+Saved prompts live in your config (`prompts`, up to 50, deduped by body).
+`/prompt save <name>` stores whatever is in the composer, `/prompts` opens a
+searchable picker (or `/prompt <n|name>` loads one straight into the composer),
+and `/prompt rm <name>` deletes it. In REPL mode `/prompt save <name>` saves the
+last prompt you sent and `/prompt <n|name>` sends the saved prompt. The command
+palette also has "Prompt library…" and "Save composer as prompt…".
 
 ### Keys
 
