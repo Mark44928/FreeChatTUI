@@ -11,7 +11,25 @@ import * as catalog from "./catalog.js";
 import * as githubMcp from "./github-mcp.js";
 import * as wolframMcp from "./wolfram-mcp.js";
 import { setRunCommandApproval } from "./run-command.js";
+import {
+  applyTheme,
+  T,
+  THEME_NAMES,
+  setIcons,
+  setPowerline,
+  setPowerlineStyle,
+  setPowerlineCap,
+} from "./theme.js";
+import { BANNER, formatThinkMs } from "./components.js";
+import * as timed from "./timed-themes.js";
+import { visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 
+const ANSI_RE = /\x1b\[[0-?]*[ -/]*[@-~]/g;
+export function stripAnsi(s) {
+  return String(s ?? "").replace(ANSI_RE, "");
+}
+
+const SPINNER_FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 const REPL_HELP = `Commands:
   /help                  show this help
   /models [filter]       list available models
@@ -61,7 +79,10 @@ export class ReplSession {
     this.keys = opts.keys || store.effectiveKeys(this.cfg);
     this.loader = opts.loader || catalog.loadModels;
     this.streamChat = opts.streamChat || chatApi.streamChat;
-    this.write = opts.write || ((s) => process.stdout.write(String(s)));
+    const rawWrite = opts.write || ((s) => process.stdout.write(String(s)));
+    this.color = opts.color !== undefined ? !!opts.color : Boolean(process.stdout.isTTY);
+    this.tty = opts.tty !== undefined ? !!opts.tty : false;
+    this.write = (s) => rawWrite(this.color ? String(s) : stripAnsi(String(s)));
     this.writeErr = opts.writeErr || ((s) => process.stderr.write(String(s)));
     this.confirmFn = opts.confirm || null;
     this.models = Array.isArray(opts.models) ? opts.models.slice() : [];
@@ -79,13 +100,139 @@ export class ReplSession {
     this._askOpen = false;
     this._lastModels = [];
     this._lastChats = [];
+    this._spinnerTimer = null;
+    this.sessionStart = Date.now();
+    this.sessionTurns = 0;
+    this.applyThemeFromConfig();
     const ghToken = this.cfg.github?.token || store.envGithubToken();
     if (ghToken) githubMcp.ghSetToken(ghToken);
     githubMcp.ghSetReadonly(this.cfg.github?.readonly !== false);
   }
 
+  applyThemeFromConfig() {
+    let name = this.cfg.settings.theme;
+    try {
+      const tt = this.cfg.settings.timedThemes;
+      if (tt && tt.enabled) {
+        const active = timed.resolveTheme(tt.bands, new Date(), (x) => THEME_NAMES.includes(x));
+        if (active) name = active;
+      }
+    } catch {
+      /* timed theme lookup is best-effort */
+    }
+    applyTheme(THEME_NAMES.includes(name) ? name : "midnight");
+    setIcons(this.cfg.settings.icons !== false);
+    setPowerline(this.cfg.settings.powerline !== false);
+    setPowerlineStyle(this.cfg.settings.powerlineStyle || "angled");
+    setPowerlineCap(this.cfg.settings.powerlineCap || "match");
+  }
+
+  termWidth() {
+    return Math.max(40, Number(process.stdout.columns) || 80);
+  }
+
   print(s = "") {
     this.write(String(s) + "\n");
+  }
+
+  printBanner() {
+    const width = this.termWidth();
+    if (this.cfg.settings.showBanner !== false) {
+      const bannerW = Math.max(...BANNER.map((l) => l.length));
+      if (width >= bannerW + 2) {
+        for (const line of BANNER) this.print("  " + T.accent(line));
+      } else {
+        this.print(T.iconGap("wordmark", T.accent) + T.bold(T.accent("FreeChat TUI")));
+      }
+      this.print("");
+    }
+    this.print(T.bold(T.accent("FreeChat TUI REPL")) + T.muted("  ·  no login  ·  local chats"));
+    this.print(T.border("─".repeat(Math.min(64, Math.max(24, width - 2)))));
+    const meta = this.currentModelMeta();
+    const modelLabel = this.model
+      ? `${this.gateway}/${this.model}`
+      : this.models.length
+        ? "none selected"
+        : "loading…";
+    this.print("  " + T.muted("Model    ") + (this.model ? T.ok("● " + modelLabel) : T.warn("○ " + modelLabel)));
+    if (this.effort) this.print("  " + T.muted("Effort   ") + T.accent(T.iconGap("bolt", T.accent) + this.effort));
+    if (meta && meta.ctx) this.print("  " + T.muted("Context  ") + T.ink(fmtCtx(meta.ctx)));
+    const chat = this.chat || this.chats.find((c) => c.id === this.activeId);
+    if (chat) this.print("  " + T.muted("Chat     ") + T.ink(chat.title || "New chat"));
+    this.print("");
+    this.print(T.muted("  /help commands · /models pick model · /chats saved chats · Ctrl+C stops · /exit quits"));
+    this.print("");
+  }
+
+  promptText() {
+    const label = T.iconGap("user", T.accent) + "you";
+    if (!this.color) return stripAnsi(label) + " › ";
+    return T.accent(label) + T.muted(" › ");
+  }
+
+  printHelp() {
+    for (const raw of REPL_HELP.trimEnd().split("\n")) {
+      if (!raw.trim()) {
+        this.print("");
+        continue;
+      }
+      if (raw === "Commands:") {
+        this.print(T.bold(T.accent("Commands:")));
+        continue;
+      }
+      const m = raw.match(/^(\s{2})(\S.*?)(\s{2,})(.*)$/);
+      if (m) {
+        this.print(m[1] + T.accent(m[2]) + m[3] + T.muted(m[4]));
+        continue;
+      }
+      if (raw.startsWith("Keys:")) {
+        this.print(T.bold(T.accent("Keys:")) + T.muted(raw.slice(5)));
+        continue;
+      }
+      this.print(T.muted(raw));
+    }
+  }
+
+  printErrorCard(msg, kind = "http") {
+    const hint =
+      kind === "auth"
+        ? "Set a key with /key <gateway> <key>, or switch models with /models."
+        : kind === "rate"
+          ? "Wait a moment, then try again."
+          : kind === "context"
+            ? "Try /clear or pick a bigger-context model with /models."
+            : "Try /refresh or switch models with /models.";
+    const innerW = Math.max(24, Math.min(72, this.termWidth() - 6));
+    const body = wrapTextWithAnsi(T.err(T.iconGap("err", T.err) + "Error: " + msg), innerW - 2);
+    const hintLines = wrapTextWithAnsi(T.muted("→ " + hint), innerW - 2);
+    this.print("");
+    this.print("  " + T.err("╭" + "─".repeat(innerW) + "╮"));
+    for (const line of [...body, ...hintLines]) {
+      const pad = " ".repeat(Math.max(0, innerW - 2 - visibleWidth(line)));
+      this.print("  " + T.err("│") + " " + line + pad + " " + T.err("│"));
+    }
+    this.print("  " + T.err("╰" + "─".repeat(innerW) + "╯"));
+  }
+
+  startSpinner(labelFn) {
+    if (!this.tty) return;
+    this.stopSpinner();
+    let i = 0;
+    const render = () => {
+      const label = typeof labelFn === "function" ? labelFn() : String(labelFn || "");
+      const line = "  " + T.accent(SPINNER_FRAMES[i++ % SPINNER_FRAMES.length]) + " " + T.muted(label);
+      this.write("\r\x1b[2K" + line);
+    };
+    render();
+    this._spinnerTimer = setInterval(render, 90);
+    this._spinnerTimer.unref?.();
+  }
+
+  stopSpinner() {
+    if (!this._spinnerTimer) return;
+    clearInterval(this._spinnerTimer);
+    this._spinnerTimer = null;
+    if (this.tty) this.write("\r\x1b[2K");
   }
 
   // Approval questions share the same line stream as prompts. runRepl routes
@@ -234,18 +381,18 @@ export class ReplSession {
     const content = String(text || "").trim();
     if (!content) return;
     if (this.streaming) {
-      this.print("Still streaming — press Ctrl+C to stop, then try again.");
+      this.print("  " + T.warn(T.iconGap("warn", T.warn) + "Still streaming — press Ctrl+C to stop, then try again."));
       return;
     }
     const chat = this.ensureChat();
     const gw = core.GATEWAYS[this.gateway];
     const meta = this.currentModelMeta();
     if (!gw || !this.model || !meta) {
-      this.print("No model selected. Run /models, then /model <n|gate/id>.");
+      this.print("  " + T.warn(T.iconGap("warn", T.warn) + "No model selected. Run /models, then /model <n|gate/id>."));
       return;
     }
     if (core.needsKey(gw, this.keys[gw.id])) {
-      this.print(`${gw.name} needs a key. Set one with /key ${gw.id} <key>.`);
+      this.print("  " + T.warn(T.iconGap("warn", T.warn) + `${gw.name} needs a key. Set one with /key ${gw.id} <key>.`));
       return;
     }
     if (chat.title === "New chat" || chat.title === "Secret chat") {
@@ -266,8 +413,38 @@ export class ReplSession {
     this.saveChats();
     this.streaming = true;
     this.abort = new AbortController();
+    this.sessionTurns += 1;
+    const t0 = Date.now();
+    const clock = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
     let streamed = false;
-    this.write("\nassistant> ");
+    let answerStarted = false;
+    let hadReasoning = false;
+    let lastReasoning = "";
+    let lastChar = "\n";
+    const ensureNewline = () => {
+      if (lastChar !== "\n") {
+        this.write("\n");
+        lastChar = "\n";
+      }
+    };
+    const beginAnswer = () => {
+      if (answerStarted) return;
+      answerStarted = true;
+      this.stopSpinner();
+      if (hadReasoning && this.cfg.settings.showReasoning !== false) {
+        const ms = assistant.reasoningMs || Date.now() - t0;
+        this.print("  " + T.muted(`▾ Thought for ${formatThinkMs(ms) || "1s"}`));
+      }
+    };
+    const thinkingLabel = () => {
+      const sec = Math.max(0, Math.round((Date.now() - t0) / 1000));
+      if (!lastReasoning) return `Thinking… ${sec}s`;
+      const snip = lastReasoning.length > 44 ? "…" + lastReasoning.slice(-43) : lastReasoning;
+      return `Thinking… ${sec}s  ${T.border("▏")} ${T.muted(snip)}`;
+    };
+    this.print("");
+    this.print("  " + T.iconGap("robot", T.assistant) + T.assistant("FreeChat") + T.muted(` · ${this.gateway}/${this.model} · ${clock}`));
+    this.startSpinner(thinkingLabel);
     try {
       let tools = [];
       try {
@@ -297,35 +474,70 @@ export class ReplSession {
         onReasoning: (chunk) => {
           assistant.reasoning += chunk;
           if (!assistant.reasoningMs) assistant.reasoningMs = Date.now() - thinkT0;
+          hadReasoning = true;
+          const lines = String(assistant.reasoning || "").trim().split(/\r?\n/).filter(Boolean);
+          lastReasoning = lines.length ? lines[lines.length - 1].trim().replace(/\s+/g, " ") : "";
         },
         onToken: (tok) => {
+          if (!answerStarted) beginAnswer();
           assistant.content += tok;
           this.write(tok);
+          if (tok) lastChar = tok.endsWith("\n") ? "\n" : tok.slice(-1);
           streamed = true;
         },
         onTool: (name, args) => {
-          this.write(`\n  · ${name}${argsSummary(args)}\n`);
+          this.stopSpinner();
+          ensureNewline();
+          const arg = argsSummary(args).trim();
+          this.print("  " + T.accent(T.iconGap("tools", T.accent) + name) + (arg ? T.muted(" " + arg) : ""));
+          lastChar = "\n";
+          this.startSpinner(thinkingLabel);
         },
       });
       if (out) {
         assistant.content = out.text || assistant.content;
-        if (out.reasoning) assistant.reasoning = out.reasoning;
+        if (out.reasoning) {
+          assistant.reasoning = out.reasoning;
+          if (String(out.reasoning).trim()) hadReasoning = true;
+        }
         if (out.reasoningMs) assistant.reasoningMs = out.reasoningMs;
         if (Array.isArray(out.sources) && out.sources.length) assistant.sources = out.sources;
         if (out.model && out.model !== this.model) chat.servedBy = out.model;
-        if (!streamed && assistant.content) this.write(assistant.content);
+        if (!streamed && assistant.content) {
+          beginAnswer();
+          this.write(assistant.content);
+          lastChar = assistant.content.endsWith("\n") ? "\n" : assistant.content.slice(-1);
+          streamed = true;
+        }
       }
-      const body = assistant.content || "";
-      if (!body.endsWith("\n")) this.write("\n");
+      this.stopSpinner();
+      if (!answerStarted && hadReasoning && this.cfg.settings.showReasoning !== false) {
+        answerStarted = true;
+        const ms = assistant.reasoningMs || Date.now() - t0;
+        this.print("  " + T.muted(`▾ Thought for ${formatThinkMs(ms) || "1s"}`));
+      }
+      ensureNewline();
       if (Array.isArray(assistant.sources) && assistant.sources.length) {
-        this.print("Sources:");
+        this.print("");
+        this.print("  " + T.muted(T.iconGap("link", T.muted) + "Sources"));
         assistant.sources.slice(0, 8).forEach((s, i) => {
-          this.print(`  [${s.n || i + 1}] ${s.title || s.url || "Source"} — ${s.url || ""}`);
+          this.print(
+            "  " +
+              T.accent(`[${s.n || i + 1}]`) +
+              " " +
+              T.ink(s.title || s.url || "Source") +
+              (s.title && s.url ? T.muted(" — " + s.url) : "")
+          );
         });
       }
+      const elapsed = Math.max(0, Date.now() - t0) / 1000;
+      const tok = assistant.content ? Math.ceil(assistant.content.length / 4) : 0;
+      this.print("  " + T.dim(`${elapsed.toFixed(1)}s${tok ? ` · ~${tok} tok` : ""}`));
       chat.updated = Date.now();
       this.saveChats();
     } catch (err) {
+      this.stopSpinner();
+      ensureNewline();
       if (err && err.name === "AbortError") {
         if (assistant.content || assistant.reasoning) {
           assistant.stopped = true;
@@ -333,7 +545,7 @@ export class ReplSession {
           const i = chat.messages.indexOf(assistant);
           if (i >= 0) chat.messages.splice(i, 1);
         }
-        this.write("\n[stopped]\n");
+        this.print("  " + T.warn(T.iconGap("warn", T.warn) + "Stopped."));
       } else {
         const msg = err instanceof chatApi.ChatError ? err.message : String((err && err.message) || err);
         if (assistant.content || assistant.reasoning) {
@@ -343,11 +555,12 @@ export class ReplSession {
           assistant.failMsg = msg;
           assistant.failKind = (err && err.kind) || "http";
         }
-        this.write(`\nError: ${msg}\n`);
+        this.printErrorCard(msg, (err && err.kind) || "http");
       }
       chat.updated = Date.now();
       this.saveChats();
     } finally {
+      this.stopSpinner();
       this.streaming = false;
       this.abort = null;
     }
@@ -369,21 +582,25 @@ export class ReplSession {
     switch (name) {
       case "help":
       case "?":
-        this.print(REPL_HELP.trimEnd());
+        this.printHelp();
         return true;
       case "exit":
       case "quit":
-      case "q":
+      case "q": {
         this.exited = true;
-        this.print("Bye.");
+        const mins = Math.max(1, Math.round((Date.now() - this.sessionStart) / 60000));
+        const stats = this.sessionTurns ? `${this.sessionTurns} message${this.sessionTurns === 1 ? "" : "s"} in ${mins}m` : `${mins}m`;
+        this.print("");
+        this.print(T.accent("Bye.") + T.muted(`  ${stats} · chats saved locally`));
         return false;
+      }
       case "new": {
         const chat = store.newChat(false, this.model);
         this.chats.unshift(chat);
         this.activeId = chat.id;
         this.chat = chat;
         this.saveChats();
-        this.print(`Started a new chat (${chat.id}).`);
+        this.print("  " + T.ok(T.iconGap("check", T.ok) + "New chat started") + T.muted(`  [${chat.id}]`));
         return true;
       }
       case "chats": {
@@ -392,19 +609,24 @@ export class ReplSession {
           .sort((a, b) => (b.updated || 0) - (a.updated || 0));
         this._lastChats = list;
         if (!list.length) {
-          this.print("No saved chats yet.");
+          this.print("  " + T.muted("No saved chats yet."));
           return true;
         }
+        this.print(T.bold(T.accent(T.iconGap("comments", T.accent) + "Saved chats")));
         list.slice(0, 30).forEach((c, i) => {
-          const mark = c.id === this.activeId ? "*" : " ";
-          this.print(` ${mark} ${String(i + 1).padStart(2)}. ${c.title || "Untitled"} (${(c.messages || []).length} msgs) [${c.id}]`);
+          const active = c.id === this.activeId;
+          this.print(
+            `  ${active ? T.ok("●") : " "} ${T.muted(String(i + 1).padStart(2) + ".")} ` +
+              (active ? T.accent(c.title || "Untitled") : T.ink(c.title || "Untitled")) +
+              T.muted(`  · ${(c.messages || []).length} msgs · ${c.id}`)
+          );
         });
-        this.print("Use /switch <n|id> to open one.");
+        this.print(T.muted("  Use /switch <n|id> to open one."));
         return true;
       }
       case "switch": {
         if (!arg) {
-          this.print("Usage: /switch <n|id> (see /chats)");
+          this.print("  " + T.muted("Usage: /switch <n|id> (see /chats)"));
           return true;
         }
         let target = this._lastChats[Number(arg) - 1];
@@ -414,13 +636,17 @@ export class ReplSession {
         }
         if (!target) target = this.chats.find((c) => c.id === arg && !c.secret);
         if (!target) {
-          this.print(`No saved chat matches "${arg}". Run /chats.`);
+          this.print("  " + T.warn(T.iconGap("warn", T.warn) + `No saved chat matches "${arg}". Run /chats.`));
           return true;
         }
         this.activeId = target.id;
         this.chat = target;
         this.saveChats();
-        this.print(`Switched to ${target.title || target.id} (${(target.messages || []).length} msgs).`);
+        this.print(
+          "  " + T.ok(T.iconGap("check", T.ok) + "Switched to ") +
+            T.accent(target.title || target.id) +
+            T.muted(` (${(target.messages || []).length} msgs)`)
+        );
         return true;
       }
       case "clear": {
@@ -429,7 +655,7 @@ export class ReplSession {
         chat.title = "New chat";
         chat.updated = Date.now();
         this.saveChats();
-        this.print("Cleared the current chat.");
+        this.print("  " + T.ok(T.iconGap("check", T.ok) + "Cleared the current chat."));
         return true;
       }
       case "models": {
@@ -439,20 +665,35 @@ export class ReplSession {
         );
         this._lastModels = rows;
         if (!rows.length) {
-          this.print(q ? `No models match "${arg}".` : "No models loaded. Run /refresh.");
+          this.print("  " + T.warn(T.iconGap("warn", T.warn) + (q ? `No models match "${arg}".` : "No models loaded. Run /refresh.")));
           return true;
         }
+        this.print("");
+        this.print(T.bold(T.accent(T.iconGap("cube", T.accent) + `Models (${rows.length})`)));
         rows.slice(0, 60).forEach((m, i) => {
+          const active = m.gate === this.gateway && m.id === this.model;
           const tags = [m.free ? "free" : "", m.ctx ? fmtCtx(m.ctx) : "", ...(m.caps || [])].filter(Boolean);
-          this.print(`  ${String(i + 1).padStart(2)}. ${m.gate}/${m.id}${tags.length ? "  [" + tags.join(", ") + "]" : ""}`);
+          const label = `${m.gate}/${m.id}`;
+          this.print(
+            `  ${active ? T.ok("●") : " "} ${T.muted(String(i + 1).padStart(2) + ".")} ` +
+              (active ? T.accent(label) : T.ink(label)) +
+              (tags.length ? T.muted("  [" + tags.join(", ") + "]") : "")
+          );
         });
-        if (rows.length > 60) this.print(`  … ${rows.length - 60} more — filter with /models <text>`);
-        this.print("Use /model <n|gate/id> to switch.");
+        if (rows.length > 60) this.print(T.muted(`  … ${rows.length - 60} more — filter with /models <text>`));
+        this.print(T.muted("  Use /model <n|gate/id> to switch."));
         return true;
       }
       case "model": {
         if (!arg) {
-          this.print(this.model ? `Model: ${this.gateway}/${this.model}${this.effort ? ` · effort ${this.effort}` : ""}` : "No model selected.");
+          if (!this.model) {
+            this.print("  " + T.warn(T.iconGap("warn", T.warn) + "No model selected."));
+            return true;
+          }
+          this.print(
+            "  " + T.muted("Model   ") + T.accent(`${this.gateway}/${this.model}`) +
+              (this.effort ? T.muted("  · effort ") + T.accent(this.effort) : "")
+          );
           return true;
         }
         let picked = null;
@@ -467,12 +708,12 @@ export class ReplSession {
           const matches = this.visibleModels().filter((m) => m.id === arg || m.id.endsWith("/" + arg));
           if (matches.length === 1) picked = matches[0];
           else if (matches.length > 1) {
-            this.print(`"${arg}" matches ${matches.length} models — use gate/id or /models.`);
+            this.print("  " + T.warn(T.iconGap("warn", T.warn) + `"${arg}" matches ${matches.length} models — use gate/id or /models.`));
             return true;
           }
         }
         if (!picked) {
-          this.print(`Model not found: ${arg}. Run /models first.`);
+          this.print("  " + T.warn(T.iconGap("warn", T.warn) + `Model not found: ${arg}. Run /models first.`));
           return true;
         }
         this.gateway = picked.gate;
@@ -484,7 +725,7 @@ export class ReplSession {
         const chat = this.currentChatForUpdate();
         if (chat) chat.model = this.model;
         this.saveSettings();
-        this.print(`Model: ${this.gateway}/${this.model}`);
+        this.print("  " + T.ok(T.iconGap("check", T.ok) + "Model: ") + T.accent(`${this.gateway}/${this.model}`));
         return true;
       }
       case "effort": {
@@ -496,42 +737,51 @@ export class ReplSession {
         if (!arg || arg === "auto" || arg === "default") {
           this.effort = "";
           this.saveSettings();
-          this.print("Reasoning effort: auto");
+          this.print("  " + T.ok(T.iconGap("bolt", T.accent) + "Reasoning effort: auto"));
           return true;
         }
         const val = arg.toLowerCase();
         if (!opts.includes(val)) {
-          this.print(`Unknown effort "${arg}". Choose: auto, ${opts.join(", ")}`);
+          this.print("  " + T.warn(T.iconGap("warn", T.warn) + `Unknown effort "${arg}". Choose: auto, ${opts.join(", ")}`));
           return true;
         }
         this.effort = val;
         this.saveSettings();
-        this.print(`Reasoning effort: ${val}`);
+        this.print("  " + T.ok(T.iconGap("bolt", T.accent) + "Reasoning effort: ") + T.accent(val));
         return true;
       }
       case "key": {
         if (!words.length) {
+          this.print("");
+          this.print(T.bold(T.accent(T.iconGap("key", T.accent) + "API keys")));
           for (const id of core.GATEWAY_ORDER) {
             const gw = core.GATEWAYS[id];
             if (!gw) continue;
             const saved = !!(this.keys[id] || "").trim();
-            const state = saved ? "key saved" : gw.keyed ? "key needed" : "keyless";
-            this.print(`  ${id.padEnd(12)} ${gw.name} — ${state}`);
+            const state = saved
+              ? T.ok("✓ key saved")
+              : gw.keyed
+                ? T.warn("✗ key needed")
+                : T.muted("· keyless");
+            this.print(`  ${T.ink(id.padEnd(12))} ${T.muted(gw.name)}  ${state}`);
           }
           return true;
         }
         const id = words[0].toLowerCase();
         const gw = core.GATEWAYS[id];
         if (!gw) {
-          this.print(`Unknown gateway "${words[0]}". Run /key to list gateways.`);
+          this.print("  " + T.warn(T.iconGap("warn", T.warn) + `Unknown gateway "${words[0]}". Run /key to list gateways.`));
           return true;
         }
         if (words.length === 1) {
-          this.print(gw.keyed ? `Usage: /key ${id} <key>  (use "-" to clear)` : `${gw.name} is keyless — no key needed.`);
+          this.print(
+            "  " + T.muted(gw.keyed ? `Usage: /key ${id} <key>  (use "-" to clear)` : `${gw.name} is keyless — no key needed.`)
+          );
           return true;
         }
         const key = arg.slice(arg.indexOf(words[0]) + words[0].length).trim();
-        if (key === "-" || key.toLowerCase() === "clear") delete this.cfg.keys[id];
+        const clearing = key === "-" || key.toLowerCase() === "clear";
+        if (clearing) delete this.cfg.keys[id];
         else this.cfg.keys[id] = key;
         try {
           store.saveConfig(this.cfg);
@@ -539,23 +789,37 @@ export class ReplSession {
           /* keep in-memory */
         }
         this.keys = store.effectiveKeys(this.cfg);
-        this.print(key === "-" || key.toLowerCase() === "clear" ? `${gw.name} key cleared.` : `${gw.name} key saved. Run /refresh to reload its models.`);
+        this.print(
+          "  " +
+            (clearing
+              ? T.warn(T.iconGap("warn", T.warn) + `${gw.name} key cleared.`)
+              : T.ok(T.iconGap("check", T.ok) + `${gw.name} key saved. `) + T.muted("Run /refresh to reload its models."))
+        );
         return true;
       }
       case "tools": {
         const names = core.TOOLS.map((t) => t.function && t.function.name).filter(Boolean);
-        this.print(`Tools (${names.length}): ${names.join(", ")}`);
-        this.print("GitHub/Wolfram MCP tools are added automatically when configured.");
+        this.print("");
+        this.print(T.bold(T.accent(T.iconGap("tools", T.accent) + `Tools (${names.length})`)));
+        for (const n of names) this.print("  " + T.accent("· ") + T.ink(n));
+        this.print(T.muted("  GitHub/Wolfram MCP tools are added automatically when configured."));
         return true;
       }
       case "refresh": {
-        this.print("Refreshing model catalogs…");
+        this.print("  " + T.muted(T.iconGap("refresh", T.accent) + "Refreshing model catalogs…"));
         const ok = await this.refreshModels({ force: true });
-        this.print(ok ? `Loaded ${this.visibleModels().length} models. Current: ${this.model ? `${this.gateway}/${this.model}` : "none"}` : "Refresh failed — keeping the previous catalog.");
+        this.print(
+          "  " +
+            (ok
+              ? T.ok(T.iconGap("check", T.ok) + `Loaded ${this.visibleModels().length} models. `) +
+                T.muted("Current: ") +
+                T.accent(this.model ? `${this.gateway}/${this.model}` : "none")
+              : T.warn(T.iconGap("warn", T.warn) + "Refresh failed — keeping the previous catalog."))
+        );
         return true;
       }
       default:
-        this.print(`Unknown command /${name}. Type /help for commands.`);
+        this.print("  " + T.warn(T.iconGap("warn", T.warn) + `Unknown command /${name}. Type /help for commands.`));
         return true;
     }
   }
@@ -572,30 +836,41 @@ export async function runRepl(opts = {}) {
   const interactive = Boolean(stdin.isTTY && stdout.isTTY);
   const session = new ReplSession({
     ...opts,
+    color: interactive,
+    tty: interactive,
     write: (s) => stdout.write(String(s)),
     writeErr: (s) => stderr.write(String(s)),
   });
   session._askOpen = true;
   setRunCommandApproval(async (command, cwd) => {
     if (session.cfg.settings.yolo === true) return true;
-    return await session.ask(`\nAllow command?\n  $ ${command}\n  in ${cwd}\nRun? [y/N] `);
+    return await session.ask(
+      "\n  " +
+        T.warn(T.iconGap("warn", T.warn) + "Allow command?") +
+        "\n  " +
+        T.accent("$ ") +
+        T.ink(command) +
+        "\n  " +
+        T.muted("in " + cwd) +
+        "\n  " +
+        T.muted("Run? [y/N] ")
+    );
   });
 
-  session.write("FreeChat TUI REPL\n");
-  if (!session.models.length) session.write("Loading model catalogs…\n");
+  if (!session.models.length) {
+    session.print("  " + T.muted(T.iconGap("refresh", T.accent) + "Loading model catalogs…"));
+  }
   await session.init();
-  session.write(
-    session.model
-      ? `Model: ${session.gateway}/${session.model}\n`
-      : "No model selected yet — run /models and /model.\n"
-  );
-  session.write("Type /help for commands. Ctrl+C stops a reply; /exit quits.\n\n");
+  session.printBanner();
+  if (!session.model) {
+    session.print("  " + T.warn(T.iconGap("warn", T.warn) + "No model selected yet — run /models and /model."));
+  }
 
   const rl = readline.createInterface({
     input: stdin,
     output: stdout,
     terminal: interactive,
-    prompt: "you> ",
+    prompt: session.promptText(),
   });
 
   let inputClosed = false;
@@ -607,6 +882,7 @@ export async function runRepl(opts = {}) {
   return await new Promise((resolve) => {
     const cleanup = () => {
       clearTimeout(sigintTimer);
+      session.stopSpinner();
       setRunCommandApproval(null);
       session.cancelAsk();
     };
@@ -656,7 +932,7 @@ export async function runRepl(opts = {}) {
     rl.on("SIGINT", () => {
       if (session.pendingAsk) {
         session.cancelAsk();
-        session.write("Cancelled.\n");
+        session.write("\n  " + T.warn("Cancelled.") + "\n");
         prompt();
         return;
       }
@@ -666,7 +942,7 @@ export async function runRepl(opts = {}) {
         } catch {
           /* ignore */
         }
-        session.write("\nStopping…\n");
+        session.write("\n  " + T.warn(T.iconGap("warn", T.warn) + "Stopping…") + "\n");
         return;
       }
       const now = Date.now();
@@ -680,7 +956,7 @@ export async function runRepl(opts = {}) {
         return;
       }
       lastSigint = now;
-      session.write("\nPress Ctrl+C again to exit, or /exit.\n");
+      session.write("\n  " + T.muted("Press Ctrl+C again to exit, or /exit.") + "\n");
       clearTimeout(sigintTimer);
       sigintTimer = setTimeout(() => {
         lastSigint = 0;

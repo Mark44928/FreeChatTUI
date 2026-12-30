@@ -49,6 +49,9 @@ freechat-tui --help
 `freechat-tui --repl` runs the same chats, keys, model catalogs, tools and
 streaming without the full-screen TUI — one line per prompt over plain
 stdin/stdout, so it works in pipes and terminals that dislike alt-screen.
+It keeps the TUI look: the active theme and icons, figlet banner, styled
+prompt, live thinking spinner, thought summary, tool activity lines, source
+chips, boxed error cards and colored command tables (piped output stays plain).
 Commands: `/models`, `/model <gate|n>`, `/effort`, `/key <gateway> <key>`, `/new`,
 `/chats`, `/switch`, `/clear`, `/tools`, `/refresh`, `/help`, `/exit`. Ctrl+C
 stops a streaming reply (press twice when idle to exit). Tool approval questions

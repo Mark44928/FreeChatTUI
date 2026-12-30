@@ -1328,7 +1328,8 @@ for (const k of Object.keys(process.env)) {
       session.model === "k/free" && !!session.chat && store.loadChats().chats.some((c) => c.id === session.chat.id));
     await session.handleLine("hello repl");
     check("repl: streams the reply through the shared chat pipeline",
-      out.includes("assistant> Hello world") && lastReq.model === "k/free" &&
+      out.includes("FreeChat") && out.includes("Hello world") && out.includes("kilo/k/free") &&
+      lastReq.model === "k/free" &&
       lastReq.messages[0].role === "system" && lastReq.messages.at(-1).content === "hello repl" &&
       Array.isArray(lastReq.tools));
     const saved = store.loadChats().chats.find((c) => c.id === session.chat.id);
@@ -1368,10 +1369,24 @@ for (const k of Object.keys(process.env)) {
     const s2 = new ReplSession({ models: fakeModels, streamChat: failingStream, write: (s) => { failOut += String(s); } });
     await s2.init();
     await s2.handleLine("first try");
-    check("repl: a failed stream reports the error and persists a failed turn",
-      failOut.includes("Error: rate limited") && s2.chat.messages.at(-1).failed === true);
+    check("repl: a failed stream reports an error card and persists a failed turn",
+      failOut.includes("Error: rate limited") && failOut.includes("╭") && failOut.includes("╰") && s2.chat.messages.at(-1).failed === true);
     await s2.handleLine("second try");
     check("repl: the next prompt recovers after a failed turn", s2.chat.messages.at(-1).content === "recovered" && !s2.chat.messages.at(-1).failed);
+
+    // Theme visuals: color mode gets ANSI styling, piped mode stays clean.
+    let visOut = "";
+    const vis = new ReplSession({ models: fakeModels, streamChat: fakeStream, color: true, tty: false, write: (s) => { visOut += String(s); } });
+    await vis.init();
+    vis.printBanner();
+    check("repl: banner shows themed figlet art, model and REPL command hints",
+      visOut.includes("\x1b[") && visOut.includes("FreeChat TUI REPL") && visOut.includes(`kilo/${vis.model}`) &&
+      visOut.includes("/help commands") && visOut.includes("| __|"));
+    check("repl: prompt is themed in color mode and plain in piped mode",
+      vis.promptText().includes("\x1b[") && !new ReplSession({ models: fakeModels, write: () => {}, color: false }).promptText().includes("\x1b["));
+    visOut = "";
+    await vis.handleLine("/help");
+    check("repl: /help renders themed command table", visOut.includes("\x1b[") && visOut.includes("Commands:") && visOut.includes("/models"));
 
     // runRepl wiring over plain streams: commands + exit.
     const stdin = new PassThrough();
@@ -1382,7 +1397,8 @@ for (const k of Object.keys(process.env)) {
     stdin.write("/help\n/exit\n");
     stdin.end();
     await running;
-    check("repl: runRepl reads plain streams and exits cleanly", piped.includes("FreeChat TUI REPL") && piped.includes("Commands:") && piped.includes("Bye."));
+    check("repl: runRepl reads plain streams, strips ANSI and exits cleanly",
+      piped.includes("FreeChat TUI REPL") && piped.includes("Commands:") && piped.includes("Bye.") && !piped.includes("\x1b["));
   } finally {
     process.env.FREECHAT_TUI_CONFIG = prevCfg;
     process.env.FREECHAT_TUI_DATA = prevData;
