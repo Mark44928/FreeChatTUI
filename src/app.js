@@ -47,6 +47,7 @@ import {
   SearchPicker,
   InputDialog,
   ConfirmDialog,
+  BreakReminderDialog,
   FireBurn,
   EditorDialog,
   HelpDialog,
@@ -62,6 +63,7 @@ const FAILOVER_KINDS = new Set([
 ]);
 const MAX_FILE = 50 * 1024 * 1024;
 const MAX_TEXT = 2 * 1024 * 1024;
+export const BREAK_REMINDER_MS = 60 * 60 * 1000;
 // "FreeChatTUI" in figlet's small font, shown in the exit farewell.
 const EXIT_ART = [
   " ___             ___ _         _  _____ _   _ ___",
@@ -278,6 +280,7 @@ export class App {
     this.streaming = false;
     this.streamStart = 0;
     this.abort = null;
+    this.streams = new Map();
     this.pendingFiles = [];
     this.status = "";
     this.statusKind = "info";
@@ -313,6 +316,11 @@ export class App {
     this._timedLastKey = "";
     this._applyTimedBoot();
     this._startTimedTicker();
+    this.breakSessionStart = 0;
+    this.breakNextAt = 0;
+    this._breakOpen = false;
+    this.breakTimer = setInterval(() => this.checkBreakReminder(), 30000);
+    this.breakTimer.unref?.();
     setIcons(this.cfg.settings.icons !== false);
     setPowerline(this.cfg.settings.powerline !== false);
     this.cfg.settings.powerlineStyle = setPowerlineStyle(this.cfg.settings.powerlineStyle || "angled");
@@ -876,6 +884,13 @@ export class App {
         description: "Show the figlet FreeChat banner on the welcome and new-chat screens.",
       },
       {
+        id: "breakReminder",
+        label: `${T.iconGap("clock", T.accent)}Break reminders`,
+        currentValue: this.cfg.settings.breakReminder === false ? "off" : "on",
+        values: ["on", "off"],
+        description: "A gentle \"Just checking in\" reminder after a long session.",
+      },
+      {
         id: "icons",
         label: `${T.iconGap("terminal", T.accent)}Icons`,
         currentValue: this.cfg.settings.icons === false ? "off" : "on",
@@ -1226,6 +1241,10 @@ export class App {
         this.cfg.settings.showBanner = value === "on";
         store.saveConfig(this.cfg);
         if (this.welcomeView) this.welcomeView.setShowBanner(this.cfg.settings.showBanner);
+        break;
+      case "breakReminder":
+        this.cfg.settings.breakReminder = value === "on";
+        store.saveConfig(this.cfg);
         break;
       case "icons":
         this.cfg.settings.icons = value !== "off";
@@ -1649,6 +1668,7 @@ export class App {
 
   quit() {
     this.flushDrafts();
+    if (this.breakTimer) clearInterval(this.breakTimer);
     clearTimeout(this.statusTimer);
     clearTimeout(this.draftTimer);
     try {
@@ -1701,10 +1721,18 @@ export class App {
 
   // ── chats ───────────────────────────────────────────────────────────────
 
+  syncStreamState() {
+    const live = this.streams.get(this.activeId) || null;
+    this.streaming = !!live;
+    this.streamStart = live ? live.start : 0;
+    this.abort = live ? live.abort : null;
+  }
+
   newChat(secret = false) {
     const c = store.newChat(secret, this.model);
     this.chats.unshift(c);
     this.activeId = c.id;
+    this.syncStreamState();
     this.saveChats();
     this.rebuildTranscript();
     this.editor.setText("");
@@ -1717,6 +1745,7 @@ export class App {
     if (!c) return;
     this.flushDrafts();
     this.activeId = id;
+    this.syncStreamState();
     this.saveChats();
     this.rebuildTranscript();
     this.editor.setText(this.drafts[id] || "");
@@ -1761,6 +1790,7 @@ export class App {
     );
     this.chats.unshift(fork);
     this.activeId = fork.id;
+    this.syncStreamState();
     this.saveChats();
     this.rebuildTranscript();
     this.editor.setText(this.drafts[fork.id] || "");
@@ -2820,12 +2850,38 @@ export class App {
     return ordered.slice(0, 3);
   }
 
+  noteChatActivity(now = Date.now()) {
+    if (!this.breakSessionStart) {
+      this.breakSessionStart = now;
+      this.breakNextAt = now + BREAK_REMINDER_MS;
+    }
+  }
+
+  checkBreakReminder(now = Date.now()) {
+    if (this.cfg.settings.breakReminder === false) return false;
+    if (this._breakOpen || this.overlayHandle || !this.breakSessionStart) return false;
+    if (now < this.breakNextAt) return false;
+    this._breakOpen = true;
+    const finish = (takeBreak) => {
+      this._breakOpen = false;
+      this.breakNextAt = Date.now() + BREAK_REMINDER_MS;
+      this.closeOverlay();
+      if (takeBreak) this.notify("Take a break — I'll be here when you're back.", "info", 4000);
+      this.tui.requestRender();
+    };
+    this.showOverlay(
+      new BreakReminderDialog({ onKeep: () => finish(false), onBreak: () => finish(true) })
+    );
+    return true;
+  }
+
   async send(text, presetFiles) {
-    if (this.streaming) return;
     const chat = this.currentChat(true);
+    if (this.streams.has(chat.id)) return;
     const content = String(text ?? "").trim();
     const files = presetFiles ? presetFiles.slice() : this.pendingFiles.slice();
     if (!content && !files.length) return;
+    this.noteChatActivity();
     const draftOwner = chat.id;
 
     if (!this.checkSendReady(files)) return;
@@ -2865,15 +2921,15 @@ export class App {
       streaming: true,
     };
     chat.messages.push(assistant);
+    const abort = new AbortController();
+    this.streams.set(chat.id, { abort, start: Date.now() });
+    this.syncStreamState();
     this.rebuildTranscript();
     const view = this.views.get(assistant);
     const refreshView = () => {
       if (this.activeId !== chat.id) return;
       (this.views.get(assistant) || view)?.refresh();
     };
-    this.streaming = true;
-    this.streamStart = Date.now();
-    this.abort = new AbortController();
     this.scrollView.scrollToEnd?.();
     this.refreshAll();
 
@@ -2952,7 +3008,7 @@ export class App {
             effort: this.effort || undefined,
             maxTokens: this.cfg.settings.maxTokens,
             generation: this.cfg.settings.generation,
-            signal: this.abort.signal,
+            signal: abort.signal,
             onReasoning: (chunk) => {
               assistant.reasoning += chunk;
               if (!assistant.reasoningMs) assistant.reasoningMs = Date.now() - thinkT0;
@@ -2977,8 +3033,7 @@ export class App {
             this.cfg.settings.autoRouteModel !== false &&
             !(err && err.name === "AbortError") &&
             FAILOVER_KINDS.has(kind) &&
-            this.abort &&
-            !this.abort.signal.aborted &&
+            !abort.signal.aborted &&
             failoverTried < 2;
           if (!canFailover) throw err;
           const cands = this.failoverCandidates(files);
@@ -3046,9 +3101,8 @@ export class App {
       this.saveChats();
     } finally {
       clearTimeout(dirtyTimer);
-      this.streaming = false;
-      this.streamStart = 0;
-      this.abort = null;
+      this.streams.delete(chat.id);
+      this.syncStreamState();
       refreshView();
       this.rebuildTranscript();
       this.scrollView.scrollToEnd?.();
@@ -3100,9 +3154,10 @@ export class App {
   }
 
   stopStream() {
-    if (!this.abort) return;
+    const live = this.streams.get(this.activeId);
+    if (!live) return;
     try {
-      this.abort.abort();
+      live.abort.abort();
     } catch {
       /* ignore */
     }

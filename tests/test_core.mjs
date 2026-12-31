@@ -22,7 +22,7 @@ import { setRunCommandApproval } from "../src/run-command.js";
 import { ReplSession, parseReplInput, runRepl } from "../src/repl.js";
 import { PassThrough } from "node:stream";
 import { extractMcpMessage, extractToolText } from "../src/mcp.js";
-import { fmtK, exportChatJson, App, selectMessageForCopy, copyTextToClipboard } from "../src/app.js";
+import { fmtK, exportChatJson, App, selectMessageForCopy, copyTextToClipboard, BREAK_REMINDER_MS } from "../src/app.js";
 import { MessageView, LineView, SearchPicker, Panel, HelpDialog, ChatSidebar, transformTaskLists, WelcomeView, TimedThemeEditor, MessagePeek } from "../src/components.js";
 import * as timed from "../src/timed-themes.js";
 import { highlightLines } from "../src/highlight.js";
@@ -901,6 +901,19 @@ for (const k of Object.keys(process.env)) {
   check("App: temporary new chat also shows the welcome banner", !!app.welcomeView && app.welcomeView.render(60).join("\n").includes("| __| _ ___ ___"));
   app.switchChat(first.id);
 
+  // Break reminder: opens after a long session, and respects the setting.
+  app.overlayHandle = null;
+  app._breakOpen = false;
+  app.cfg.settings.breakReminder = true;
+  app.breakSessionStart = Date.now() - BREAK_REMINDER_MS - 10;
+  app.breakNextAt = Date.now() - 1;
+  check("App: long session shows the ChatGPT-style break reminder", app.checkBreakReminder(Date.now()) === true && app._breakOpen === true);
+  app.closeOverlay();
+  app._breakOpen = false;
+  app.cfg.settings.breakReminder = false;
+  check("App: break reminder respects the off setting", app.checkBreakReminder(Date.now() + BREAK_REMINDER_MS) === false);
+  app.cfg.settings.breakReminder = true;
+
   // effort resets when switching to a model without that level
   app.gateway = "kilo";
   app.model = "k/free";
@@ -1529,6 +1542,13 @@ for (const k of Object.keys(process.env)) {
     process.env.FREECHAT_TUI_DATA = prevData;
     fs.rmSync(replTmp, { recursive: true, force: true });
   }
+}
+{
+  const src = fs.readFileSync(new URL("../src/app.js", import.meta.url), "utf8");
+  check("multi-chat streams: per-chat stream map with active-chat sync",
+    src.includes("this.streams = new Map()") && src.includes("this.streams.set(chat.id") &&
+    src.includes("this.streams.delete(chat.id)") && src.includes("syncStreamState()") &&
+    !src.includes("async send(text, presetFiles) {\n    if (this.streaming) return;"));
 }
 for (const [k, v] of Object.entries(envBackup)) process.env[k] = v;
 

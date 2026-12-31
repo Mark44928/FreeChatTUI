@@ -35,6 +35,7 @@ export const DEFAULT_CONFIG = {
     // { hour: 0-23, theme }; sanitized against THEME_NAMES on load.
     timedThemes: { enabled: false, bands: DEFAULT_BANDS, clock: "24h" },
     showBanner: true,
+    breakReminder: true,
     showReasoning: true,
     showPaid: false,
     hideKeyedNoKey: true,

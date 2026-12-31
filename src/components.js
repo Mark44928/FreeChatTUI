@@ -566,6 +566,24 @@ export class ConfirmDialog extends Container {
   invalidate() {}
 }
 
+export class BreakReminderDialog extends Container {
+  constructor(opts = {}) {
+    super();
+    this.opts = opts;
+    this.addChild(new Text(dialogTheme().title("Just checking in"), 1, 0));
+    this.addChild(new Text("You've been chatting for a while — is this a good time for a break?", 1, 0));
+    this.addChild(new Text(dialogTheme().hint("Enter / y: keep chatting · b: take a break"), 1, 0));
+  }
+
+  handleInput(data) {
+    if (matchesKey(data, "enter") || data === "y" || data === "Y") this.opts.onKeep?.();
+    else if (data === "b" || data === "B") this.opts.onBreak?.();
+    else if (matchesKey(data, "escape") || data === "n" || data === "N") this.opts.onKeep?.();
+  }
+
+  invalidate() {}
+}
+
 // FireBurn: the "clear saved chats" send-off. Each saved chat title ignites in
 // turn with a multi-phase fire simulation: flicker → engulf → char → ash.
 // Uses a heat-diffusion-inspired character palette and color gradient
