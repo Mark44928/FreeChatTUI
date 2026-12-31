@@ -94,7 +94,6 @@ in the environment, or both. Keys live in
 | `NVIDIA_API_KEY` | NVIDIA NIM |
 | `SAMBANOVA_API_KEY` | SambaNova |
 | `GEMINI_API_KEY` / `GOOGLE_API_KEY` | Google AI Studio |
-| `GROQ_API_KEY` | Groq |
 | `OPENROUTER_API_KEY` | OpenRouter |
 | `REQUESTY_API_KEY` | Requesty |
 | `HANZO_API_KEY` | Hanzo |
@@ -113,7 +112,6 @@ in the environment, or both. Keys live in
 | AI Horde | none | volunteer GPUs |
 | **NVIDIA NIM** | yours | **exclusive**: direct `integrate.api.nvidia.com/v1`; catalog lists keyless |
 | Google AI Studio | yours | Gemini family |
-| Groq | yours | free plan |
 | OpenRouter | yours | free models list keyless |
 | Requesty | yours | free models list keyless |
 | Hanzo | yours | free plan |
