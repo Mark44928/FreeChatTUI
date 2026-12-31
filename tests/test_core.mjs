@@ -1450,6 +1450,7 @@ for (const k of Object.keys(process.env)) {
     await session.handleLine("/chats");
     await session.handleLine("/switch 2");
     check("repl: /new + /chats + /switch move between saved chats", activeNew !== session.chat.id && session.chat.messages.length === 2);
+
     check("repl: /tools lists core tools", (await (async () => { out = ""; await session.handleLine("/tools"); return out.includes("get_weather"); })()));
     const exitOk = await session.handleLine("/exit");
     check("repl: /exit ends the session", exitOk === false && session.exited === true);
