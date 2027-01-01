@@ -2,10 +2,10 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-Terminal client for the FreeChat gateways (including keyless Free.ai and
-TensorNet App, plus keyed Cohere, AetherComputee and Synap), with tools, MCP,
-chats and keys, plus direct providers the browser build cannot use: NVIDIA NIM,
-SambaNova and any custom OpenAI-compatible endpoint. Node 24 +
+Terminal client for the FreeChat gateways (including keyless Free.ai, plus
+keyed Cohere, AetherComputee, Synap and Kenari), with tools, MCP, chats and
+keys, plus direct providers the browser build cannot use: NVIDIA NIM, SambaNova
+and any custom OpenAI-compatible endpoint. Node 24 +
 [pi-tui](https://github.com/earendil-works/pi-tui), no build step.
 
 The layout follows the web app. Theme tokens are ported from
@@ -103,6 +103,7 @@ in the environment, or both. Keys live in
 | `COHERE_API_KEY` | Cohere |
 | `AETHERCOMPUTEE_API_KEY` / `AETHER_API_KEY` | AetherComputee |
 | `SYNAP_API_KEY` / `SYNAP402_API_KEY` | Synap |
+| `KENARI_API_KEY` | Kenari |
 | `SANDBASE_API_KEY` | SandBase |
 | `ZAI_API_KEY` | Z.ai GLM |
 | `FREECHAT_CUSTOM_KEY` | Custom endpoint |
@@ -114,7 +115,6 @@ in the environment, or both. Keys live in
 |---|---|---|
 | Kilo | none | free models, streamed reasoning |
 | Free.ai | none | zero-priced self-hosted models |
-| TensorNet App | none | free community Qwen model |
 | **NVIDIA NIM** | yours | **exclusive**: direct `integrate.api.nvidia.com/v1`; catalog lists keyless |
 | Google AI Studio | yours | Gemini family |
 | OpenRouter | yours | free models list keyless |
@@ -125,6 +125,7 @@ in the environment, or both. Keys live in
 | Cohere | yours | free trial key, chat models only |
 | AetherComputee | yours | free tiers list keyless |
 | Synap | yours | free model from live free-tier metadata |
+| Kenari | yours | free chat models with tools |
 | SandBase | yours | free catalog via the public snapshot |
 | **SambaNova** | yours | **exclusive**: direct `api.sambanova.ai/v1` |
 | BlockRun Free | none | open-weight free models |
