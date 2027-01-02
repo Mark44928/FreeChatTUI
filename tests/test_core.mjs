@@ -1587,6 +1587,7 @@ for (const [k, v] of Object.entries(envBackup)) process.env[k] = v;
     core.hfSpaceInferData("hf:black-forest-labs/FLUX.1-schnell", "apple", { seed: 5, width: 1024, height: 576 }).join("|") === "apple|5|false|1024|576|4" &&
       core.hfSpaceInferData("hf:black-forest-labs/FLUX.2-klein-4B", "apple", { seed: 5, width: 1024, height: 576 })[2] === "Distilled (4 steps)" &&
       core.hfSpaceInferData("hf:black-forest-labs/FLUX.2-klein-4B", "apple", { seed: 5, width: 1024, height: 576 }).length === 10 &&
+      core.hfSpaceInferData("hf:black-forest-labs/FLUX.2-klein-4B", "apple", { seed: 5, width: 4096, height: 4096 }).slice(5, 7).join("x") === "1024x1024" &&
       images.imageDims("hf:black-forest-labs/FLUX.1-schnell", "landscape").w === 1024 &&
       images.imageModelLabel("hf:black-forest-labs/FLUX.1-schnell").includes("Hugging Face") &&
       images.imageModelNeedsKey("@cf/black-forest-labs/flux-1-schnell") === true &&
@@ -1625,6 +1626,39 @@ for (const [k, v] of Object.entries(envBackup)) process.env[k] = v;
   );
   const cfNoKey = await images.generateImage({ model: "@cf/black-forest-labs/flux-1-schnell", prompt: "x" }).then(() => "ok", (e) => e.message);
   check("images: Cloudflare image models require account_id:token", cfNoKey.includes("account_id:token"));
+  check(
+    "images: Cloudflare FLUX.1 schnell payload omits seed/width/height and stays square",
+    JSON.stringify(core.cloudflareImagePayload("@cf/black-forest-labs/flux-1-schnell", { prompt: "apple", seed: 5, width: 1024, height: 576 })) ===
+      JSON.stringify({ prompt: "apple", steps: 4 }) &&
+      core.cloudflareImageSquareOnly("@cf/black-forest-labs/flux-1-schnell") === true &&
+      images.imageDims("@cf/black-forest-labs/flux-1-schnell", "landscape").w === 1024 &&
+      images.imageDims("@cf/black-forest-labs/flux-1-schnell", "landscape").h === 1024 &&
+      fs.readFileSync(new URL("../src/images.js", import.meta.url), "utf8").includes("core.cloudflareImagePayload(model, { prompt, seed, width, height })")
+  );
+  const cfPng = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl2nXQAAAAASUVORK5CYII=", "base64");
+  const cfResult = await withFetch(async (url, opts) => {
+    if (String(url).includes("/ai/run/@cf/black-forest-labs/flux-1-schnell")) {
+      return jsonRes({ success: true, result: { image: cfPng.toString("base64") } }, 200, { "content-type": "application/json" });
+    }
+    throw new Error("unexpected " + url);
+  }, async (calls) => {
+    const res = await images.generateImage({
+      model: "@cf/black-forest-labs/flux-1-schnell",
+      prompt: "apple",
+      ratio: "landscape",
+      seed: 5,
+      keys: { cloudflare: "acct:tok" },
+    });
+    return { res, calls };
+  });
+  check(
+    "images: Cloudflare FLUX.1 request body is prompt+steps and decodes base64",
+    JSON.parse(cfResult.calls[0].opts.body).prompt === "apple" &&
+      JSON.parse(cfResult.calls[0].opts.body).steps === 4 &&
+      !("seed" in JSON.parse(cfResult.calls[0].opts.body)) &&
+      !("width" in JSON.parse(cfResult.calls[0].opts.body)) &&
+      cfResult.res.buffer.equals(cfPng)
+  );
 
   // Full TUI flow: generate, save, render kitty/chafa/path.
   const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl2nXQAAAAASUVORK5CYII=", "base64");

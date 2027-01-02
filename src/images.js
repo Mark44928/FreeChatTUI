@@ -59,6 +59,7 @@ export function imageDims(model, ratio = "square") {
   const picked = IMAGE_RATIOS[imageRatioFor(ratio)] || IMAGE_RATIOS.square;
   const id = normalizeImageModel(model) || "pollinations";
   if (id === "ovh:sdxl") return { w: IMAGE_RATIOS.square.w, h: IMAGE_RATIOS.square.h };
+  if (core.cloudflareImageSquareOnly(id)) return { w: 1024, h: 1024 };
   if (id === "horde") return { w: picked.hordeW, h: picked.hordeH };
   if (core.CF_IMAGE_MODELS.some((m) => m.id === id) || core.hfImageSpace(id)) {
     return { w: picked.cfW, h: picked.cfH };
@@ -339,7 +340,7 @@ async function requestCloudflareImage(model, prompt, key, seed, width, height, s
     body = form;
   } else {
     headers["Content-Type"] = "application/json";
-    body = JSON.stringify({ prompt, seed, width, height });
+    body = JSON.stringify(core.cloudflareImagePayload(model, { prompt, seed, width, height }));
   }
   const link = linkedSignal(signal, 60000);
   try {
@@ -347,8 +348,16 @@ async function requestCloudflareImage(model, prompt, key, seed, width, height, s
     if (!res.ok) {
       let detail = `HTTP ${res.status}`;
       try {
-        const text = await res.text();
-        if (text) detail = text.slice(0, 300);
+        const raw = await res.text();
+        if (raw) {
+          try {
+            const data = JSON.parse(raw);
+            const msg = (data?.errors && data.errors[0] && data.errors[0].message) || data?.error?.message || data?.message;
+            detail = msg ? `${detail}: ${String(msg).slice(0, 300)}` : `${detail}: ${raw.trim().slice(0, 300)}`;
+          } catch {
+            detail = `${detail}: ${raw.trim().slice(0, 300)}`;
+          }
+        }
       } catch {
         /* keep status */
       }

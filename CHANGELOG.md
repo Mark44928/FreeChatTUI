@@ -4,6 +4,18 @@ All notable changes to FreeChat TUI are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/), and this project adheres to
 [Semantic Versioning](https://semver.org/).
 
+## [0.6.1] - 2026-01-02
+
+### Fixed
+- Cloudflare Workers AI FLUX.1 schnell generation: the model accepts only
+  `prompt` + `steps` (no `seed`/`width`/`height`) and always outputs a square
+  image. Sending the extra fields caused the HTTP 400 failure; the TUI now uses
+  the model-specific payload, reports the provider error text, and keeps the
+  requested dimensions square for it.
+- Quirk sweep: Public Hugging Face FLUX.2 klein 4B Space dimensions are clamped
+  to its 256..1024 range (not 2048), and the web Cloudflare relay loop only
+  skips alternate proxies for genuine provider 4xx responses.
+
 ## [0.6.0] - 2026-01-02
 
 ### Added

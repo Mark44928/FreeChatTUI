@@ -48,9 +48,12 @@ Run: `node bin/freechat-tui` (or `make start`). Gate: `make check`.
   `imageStorageHint()` tells the user how to fix it (`termux-setup-storage` on
   Android). `FREECHAT_TUI_IMAGE_DIR` overrides the directory on any platform
   (tests use it), and `FREECHAT_TUI_PICTURES_DIR` overrides the Pictures root
-  for tests. Rendering prefers Kitty/iTerm2 graphics (`Image` from
-  pi-tui, with an ImageMagick PNG transcoder), falls back to `chafa`, and
-  finally prints `Image saved to <path>`. Do not truncate the saved path without
+  for tests. Cloudflare FLUX.1 schnell accepts only `{ prompt, steps }` (no `seed`/`width`/
+  `height`, square-only); `core.cloudflareImagePayload` builds the body and
+  `core.cloudflareImageSquareOnly` drives square dims. Hugging Face Space
+  payloads clamp to each Space's range (FLUX.2 klein 4B max 1024). Rendering prefers
+  Kitty/iTerm2 graphics (`Image` from pi-tui, with an ImageMagick PNG
+  transcoder), falls back to `chafa`, and finally prints `Image saved to <path>`. Do not truncate the saved path without
   wrapping it; the user needs the complete file path.
 
 ## Layout

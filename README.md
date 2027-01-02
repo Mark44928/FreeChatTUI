@@ -76,7 +76,9 @@ Providers mirror FreeChat web, all called directly with no relay:
   their Gradio API, shared anonymous ZeroGPU quota (~2 min/day); set `HF_TOKEN`
   to send `X-HF-Authorization` and use your own quota.
 - **Cloudflare Workers AI** — free image models with your existing
-  `account_id:token` key (10,000 free Neurons/day).
+  `account_id:token` key (10,000 free Neurons/day). FLUX.1 schnell takes only
+  `prompt` + `steps` and is square-only (no seed/width/height); Cloudflare
+  errors are shown with their provider message.
 
 Generated images go to the user's visible Pictures folder on every platform:
 
