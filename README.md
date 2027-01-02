@@ -3,7 +3,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 Terminal client for the FreeChat gateways (including keyless Free.ai, plus
-keyed Cohere, AetherComputee and Synap), with tools, MCP, chats and keys, plus
+keyed Cohere, AetherComputee, Synap, Vaaya and dl.new), with tools, MCP, chats and keys, plus
 direct providers the browser build cannot use: NVIDIA NIM, SambaNova and any
 custom OpenAI-compatible endpoint. Node 24 +
 [pi-tui](https://github.com/earendil-works/pi-tui), no build step.
@@ -149,6 +149,8 @@ in the environment, or both. Keys live in
 | `COHERE_API_KEY` | Cohere |
 | `AETHERCOMPUTEE_API_KEY` / `AETHER_API_KEY` | AetherComputee |
 | `SYNAP_API_KEY` / `SYNAP402_API_KEY` | Synap |
+| `VAAYA_API_KEY` | Vaaya |
+| `DL_API_KEY` / `DLNEW_API_KEY` | dl.new |
 | `SANDBASE_API_KEY` | SandBase |
 | `ZAI_API_KEY` | Z.ai GLM |
 | `FREECHAT_CUSTOM_KEY` | Custom endpoint |
@@ -170,6 +172,8 @@ in the environment, or both. Keys live in
 | Cohere | yours | free trial key, chat models only |
 | AetherComputee | yours | free tiers list keyless |
 | Synap | yours | free model from live free-tier metadata |
+| Vaaya | yours | free zero-priced chat models (embedding/audio filtered out) |
+| dl.new | yours | Free-plan model from live plans metadata |
 | SandBase | yours | free catalog via the public snapshot |
 | **SambaNova** | yours | **exclusive**: direct `api.sambanova.ai/v1` |
 | BlockRun Free | none | open-weight free models |
