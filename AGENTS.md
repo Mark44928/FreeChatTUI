@@ -32,6 +32,26 @@ Run: `node bin/freechat-tui` (or `make start`). Gate: `make check`.
 - **FreeChat web stays the source of truth for look and feel.** Theme tokens in
   `src/theme.js` are copied from FreeChat's `css/styles.css`; if the web app
   changes a palette or a message layout, mirror it here.
+- **Image generation mirrors FreeChat web's providers and stays direct.** `src/images.js`
+  speaks directly to Pollinations, AI Horde, OVHcloud SDXL, the keyless public
+  Hugging Face Spaces (`core.HF_IMAGE_SPACES`, Gradio `/gradio_api/call/infer`)
+  and Cloudflare Workers AI (keyed). Never add CORS relays here. Image turns
+  save their file under `store.imagesDir()` and store only `imagePath`/metadata in
+  the chat; temporary (secret) chats keep the image as in-memory base64 and
+  never write it to disk. `imagesDir()` is cross-platform: desktop platforms
+  (Linux/macOS/Windows) use `~/Pictures/FreeChatTUI` (honoring `XDG_PICTURES_DIR`
+  and `xdg-user-dir PICTURES` on Linux, creating `~/Pictures` when its parent is
+  writable); Android/Termux prefers `/storage/emulated/0/Pictures/FreeChatTUI`
+  via `~/storage/pictures`, writes files mode 0644, and calls
+  `termux-media-scan <file>` best-effort so Gallery/Photos/Files can see them.
+  If shared storage is missing it falls back to `dataDir()/images` with 0600 and
+  `imageStorageHint()` tells the user how to fix it (`termux-setup-storage` on
+  Android). `FREECHAT_TUI_IMAGE_DIR` overrides the directory on any platform
+  (tests use it), and `FREECHAT_TUI_PICTURES_DIR` overrides the Pictures root
+  for tests. Rendering prefers Kitty/iTerm2 graphics (`Image` from
+  pi-tui, with an ImageMagick PNG transcoder), falls back to `chafa`, and
+  finally prints `Image saved to <path>`. Do not truncate the saved path without
+  wrapping it; the user needs the complete file path.
 
 ## Layout
 
@@ -43,6 +63,7 @@ Run: `node bin/freechat-tui` (or `make start`). Gate: `make check`.
 | `src/icons.js` | Nerd Font glyph map (codepoint escapes) + plain fallbacks |
 | `src/highlight.js` | code-block syntax highlighting: **highlight.js** (`lib/common`) does the tokenizing; this file only maps its `hljs-*` span classes onto the theme's ANSI colors |
 | `src/catalog.js` | gateway catalog fetch/cache, models.dev index, `visibleModels`, `pickBest` |
+| `src/images.js` | image providers ported from FreeChat web (Pollinations, AI Horde, OVHcloud SDXL, Hugging Face Spaces, Cloudflare) + request/save helpers |
 | `src/store.js` | config/chats/drafts persistence, env key mapping |
 | `src/core.js` | gateways, tools, system prompt, export/import (vendored from FreeChat `js/core.js`) |
 | `src/chat.js` | streaming client, error taxonomy, tool loop, nudges (vendored from FreeChat `js/chat.js`) |

@@ -11,6 +11,7 @@ import * as core from "./core.js";
 import * as chatApi from "./chat.js";
 import * as store from "./store.js";
 import * as catalog from "./catalog.js";
+import * as images from "./images.js";
 import * as githubMcp from "./github-mcp.js";
 import * as wolframMcp from "./wolfram-mcp.js";
 import { setRunCommandApproval } from "./run-command.js";
@@ -51,6 +52,10 @@ const REPL_HELP = `Commands:
   /apps                  list saved Mini Apps
   /apps open <n|name>    open a Mini App in the browser
   /apps rm <n|name>      delete a saved Mini App
+  /image <prompt>        generate an image (saved to a file)
+  /image models          list image providers
+  /image model <id>      choose the image provider
+  /image ratio <name>    square | landscape | portrait
   /refresh               refresh model catalogs
   /exit, /quit           leave the REPL
 
@@ -737,6 +742,90 @@ export class ReplSession {
           return true;
         }
         await this.send(hit.text);
+        return true;
+      }
+      case "image": {
+        const text = arg.trim();
+        if (!text) {
+          this.print("  " + T.muted("Usage: /image <prompt> | /image models | /image model <id> | /image ratio square|landscape|portrait"));
+          this.print("  " + T.muted("Current provider: ") + T.accent(images.imageModelLabel(this.cfg.settings.imageModel || "pollinations")) + T.muted(" · ratio ") + T.accent(images.imageRatioFor(this.cfg.settings.imageRatio)));
+          return true;
+        }
+        if (/^(models?|providers?)$/i.test(text)) {
+          this.print("");
+          this.print(T.bold(T.accent(T.iconGap("image", T.accent) + "Image providers")));
+          const cur = images.normalizeImageModel(this.cfg.settings.imageModel || "pollinations") || "pollinations";
+          for (const p of images.imageProviderOptions()) {
+            this.print(`  ${p.id === cur ? T.ok("●") : " "} ${T.ink(p.id)} ${T.muted("· " + p.label)}`);
+          }
+          this.print(T.muted("  Use /image model <id> to pick one."));
+          return true;
+        }
+        const pm = text.match(/^(?:model|provider)\s+([\s\S]+)$/i);
+        if (pm) {
+          const q = pm[1].trim().toLowerCase();
+          const hit = images.imageProviderOptions().find((o) => o.id.toLowerCase() === q || o.label.toLowerCase() === q);
+          if (!hit) {
+            this.print("  " + T.warn(T.iconGap("warn", T.warn) + `Unknown image provider "${pm[1]}". /image models lists them.`));
+            return true;
+          }
+          this.cfg.settings.imageModel = hit.id;
+          store.saveConfig(this.cfg);
+          this.print("  " + T.ok(T.iconGap("check", T.ok) + "Image provider: ") + T.accent(images.imageModelLabel(hit.id)));
+          return true;
+        }
+        const rm = text.match(/^ratio\s+(\S+)$/i);
+        if (rm) {
+          const r = rm[1].toLowerCase();
+          if (!images.IMAGE_RATIOS[r]) {
+            this.print("  " + T.warn(T.iconGap("warn", T.warn) + `Usage: /image ratio ${images.RATIO_NAMES.join("|")}`));
+            return true;
+          }
+          this.cfg.settings.imageRatio = r;
+          store.saveConfig(this.cfg);
+          this.print("  " + T.ok(T.iconGap("check", T.ok) + "Image aspect ratio: ") + T.accent(r));
+          return true;
+        }
+        const modelId = images.normalizeImageModel(this.cfg.settings.imageModel || "pollinations") || "pollinations";
+        if (images.imageModelNeedsKey(modelId) && !core.cloudflareImageUrl(modelId, String(this.keys.cloudflare || "").trim())) {
+          this.print("  " + T.warn(T.iconGap("warn", T.warn) + "Cloudflare image models need your account_id:token key in API keys."));
+          return true;
+        }
+        this.print("  " + T.muted(`Generating image with ${images.imageModelLabel(modelId)}…`));
+        try {
+          const res = await images.generateImage({
+            model: modelId,
+            prompt: text,
+            ratio: images.imageRatioFor(this.cfg.settings.imageRatio),
+            keys: this.keys,
+            hfToken: store.envHfToken(),
+          });
+          const file = store.saveGeneratedImage(res.buffer, res.mime, text);
+          const chat = this.currentChatForUpdate();
+          if (chat) {
+            const ts = Date.now();
+            chat.messages.push({ role: "user", content: text, ts });
+            chat.messages.push({
+              role: "assistant",
+              content: "",
+              image: true,
+              imagePath: file,
+              imageModel: modelId,
+              imageModelLabel: images.imageModelLabel(modelId),
+              imageMime: res.mime,
+              imageWidth: res.width,
+              imageHeight: res.height,
+              ts: ts + 1,
+            });
+            chat.updated = ts;
+            this.saveChats();
+          }
+          const hint = store.imageStorageHint();
+          this.print("  " + T.ok(T.iconGap("check", T.ok) + "Image saved to ") + T.accent(file));
+          if (hint) this.print("  " + T.warn(T.iconGap("warn", T.warn) + hint));
+        } catch (err) {
+          this.print("  " + T.warn(T.iconGap("warn", T.warn) + `Image generation failed: ${String((err && err.message) || err)}`));
+        }
         return true;
       }
       case "apps":

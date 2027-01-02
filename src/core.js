@@ -1564,6 +1564,85 @@ export function humanModePrompt() {
   return HUMAN_MODE_PROMPT;
 }
 
+// Free image providers ported from FreeChat web: Cloudflare Workers AI free
+// image models (keyed account_id:token), keyless Pollinations, keyless public
+// Hugging Face Spaces on ZeroGPU, AI Horde and OVHcloud SDXL.
+export const CF_IMAGE_MODELS = [
+  { id: "@cf/black-forest-labs/flux-1-schnell", label: "FLUX.1 schnell — fast" },
+  { id: "@cf/black-forest-labs/flux-2-klein-4b", label: "FLUX.2 klein 4B" },
+  { id: "@cf/black-forest-labs/flux-2-klein-9b", label: "FLUX.2 klein 9B" },
+  { id: "@cf/black-forest-labs/flux-2-dev", label: "FLUX.2 dev" },
+  { id: "@cf/leonardo/phoenix-1.0", label: "Leonardo Phoenix 1.0" },
+  { id: "@cf/leonardo/lucid-origin", label: "Leonardo Lucid Origin" },
+];
+
+export const HF_IMAGE_SPACES = [
+  {
+    id: "hf:black-forest-labs/FLUX.1-schnell",
+    space: "black-forest-labs/FLUX.1-schnell",
+    host: "black-forest-labs-flux-1-schnell.hf.space",
+    label: "FLUX.1 schnell — Hugging Face Space (keyless demo)",
+  },
+  {
+    id: "hf:black-forest-labs/FLUX.2-klein-4B",
+    space: "black-forest-labs/FLUX.2-klein-4B",
+    host: "black-forest-labs-flux-2-klein-4b.hf.space",
+    label: "FLUX.2 klein 4B — Hugging Face Space (keyless demo)",
+  },
+];
+
+export function hfImageSpace(model) {
+  const id = String(model || "").trim();
+  return HF_IMAGE_SPACES.find((s) => s.id === id) || null;
+}
+
+export function hfSpaceInferData(model, prompt, { seed = 0, width = 1024, height = 1024 } = {}) {
+  const space = hfImageSpace(model);
+  if (!space) return null;
+  const dim = (v, d) => Math.max(256, Math.min(2048, Math.round((Number(v) || d) / 32) * 32));
+  const w = dim(width, 1024);
+  const h = dim(height, 1024);
+  const s = Math.max(0, Math.floor(Number(seed) || 0)) % 2147483647;
+  if (space.id.endsWith("FLUX.2-klein-4B")) {
+    return [String(prompt || ""), [], "Distilled (4 steps)", s, false, w, h, 4, 1.0, false];
+  }
+  return [String(prompt || ""), s, false, w, h, 4];
+}
+
+export function imageDataUrlFromBase64(b64) {
+  const s = String(b64 || "").replace(/\s+/g, "");
+  if (!s) return "";
+  let head = "";
+  try {
+    head = atob(s.slice(0, 24));
+  } catch {
+    head = "";
+  }
+  let mime = "image/png";
+  if (head.startsWith("\x89PNG")) mime = "image/png";
+  else if (head.startsWith("\xff\xd8\xff")) mime = "image/jpeg";
+  else if (head.startsWith("RIFF") && head.slice(8, 12) === "WEBP") mime = "image/webp";
+  else if (head.startsWith("GIF87a") || head.startsWith("GIF89a")) mime = "image/gif";
+  return `data:${mime};base64,${s}`;
+}
+
+export function cloudflareImageUrl(model, key) {
+  const creds = cfCreds(key);
+  const id = String(model || "").trim();
+  if (!creds.account || !creds.token || !id.startsWith("@cf/")) return "";
+  return `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(creds.account)}/ai/run/${id}`;
+}
+
+export function imageUrl(prompt, { width = 768, height = 768, seed } = {}) {
+  const text = String(prompt || "").trim();
+  if (!text) return "";
+  const w = Math.max(64, Math.min(768, Math.floor(Number(width) || 768)));
+  const h = Math.max(64, Math.min(768, Math.floor(Number(height) || 768)));
+  const params = new URLSearchParams({ width: String(w), height: String(h) });
+  if (seed !== undefined && seed !== null) params.set("seed", String(seed));
+  return `https://image.pollinations.ai/prompt/${encodeURIComponent(text)}?${params.toString()}`;
+}
+
 export function composeSystem(custom) {
   // Baked date context leads (temporal anchoring), then stable rules, then
   // user preferences (additive only — they cannot drop the rules). Accepts a

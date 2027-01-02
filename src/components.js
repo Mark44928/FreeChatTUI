@@ -2,15 +2,22 @@
 // header/status lines, and the overlay dialogs (search picker, input dialog,
 // confirm dialog, multiline dialog, help).
 
+import fs from "node:fs";
+import path from "node:path";
+import { spawnSync } from "node:child_process";
 import {
   Box,
   Container,
   Editor,
+  Image,
   Input,
   Markdown,
   SelectList,
   Text,
+  getCapabilities,
+  getImageDimensions,
   matchesKey,
+  setImageTranscoder,
   truncateToWidth,
   visibleWidth,
   wrapTextWithAnsi,
@@ -18,6 +25,7 @@ import {
 import { T, editorTheme, markdownTheme, selectListTheme } from "./theme.js";
 import { THEME_NAMES } from "./theme.js";
 import * as timed from "./timed-themes.js";
+import * as store from "./store.js";
 
 // Reasoning blocks are collapsed after this many visible lines; longer
 // blocks show a "...(N more lines)" overflow line, matching Claude Code /
@@ -238,6 +246,193 @@ export class RichMarkdown {
   }
 }
 
+function commandAvailable(name) {
+  try {
+    const r = spawnSync(name, ["--version"], { stdio: "ignore", timeout: 2000 });
+    return !r.error && r.status === 0;
+  } catch {
+    return false;
+  }
+}
+
+let transcoderReady = false;
+let imageMagickBin = "";
+function findImageMagick() {
+  if (imageMagickBin) return imageMagickBin;
+  if (commandAvailable("magick")) imageMagickBin = "magick";
+  else if (commandAvailable("convert")) imageMagickBin = "convert";
+  return imageMagickBin;
+}
+
+function ensureImageTranscoder() {
+  if (transcoderReady) return;
+  transcoderReady = true;
+  const bin = findImageMagick();
+  if (!bin) return;
+  setImageTranscoder((base64, mime) => {
+    try {
+      const input = Buffer.from(base64, "base64");
+      const fmt = mime === "image/jpeg" ? "jpeg" : mime === "image/webp" ? "webp" : mime === "image/gif" ? "gif" : "";
+      const src = fmt ? `${fmt}:-` : "-";
+      const r = spawnSync(bin, [src, "png:-"], { input, maxBuffer: 64 * 1024 * 1024 });
+      if (r.status === 0 && r.stdout && r.stdout.length > 8 && r.stdout[0] === 0x89) {
+        return r.stdout.toString("base64");
+      }
+    } catch {
+      /* fall through to chafa/text */
+    }
+    return null;
+  });
+}
+
+let chafaReady = false;
+let chafaBin = false;
+function hasChafa() {
+  if (chafaReady) return chafaBin;
+  chafaReady = true;
+  chafaBin = commandAvailable("chafa");
+  return chafaBin;
+}
+
+function mimeFromFile(file) {
+  const ext = path.extname(String(file || "")).toLowerCase();
+  if (ext === ".jpg" || ext === ".jpeg") return "image/jpeg";
+  if (ext === ".webp") return "image/webp";
+  if (ext === ".gif") return "image/gif";
+  return "image/png";
+}
+
+// Generated images: Kitty/iTerm2 inline graphics via pi-tui's Image when the
+// terminal advertises support; otherwise a chafa ANSI preview when installed;
+// otherwise a plain "Image saved to <path>" line.
+export class GeneratedImage {
+  constructor(msg) {
+    this.msg = msg;
+    this.cached = null;
+    this.cachedKey = "";
+    this.cachedWidth = 0;
+  }
+  invalidate() {
+    this.cached = null;
+  }
+  readBytes() {
+    const m = this.msg || {};
+    if (typeof m.imageDataBase64 === "string" && m.imageDataBase64) {
+      try {
+        return {
+          buffer: Buffer.from(m.imageDataBase64, "base64"),
+          mime: m.imageMime || "image/png",
+          path: "",
+        };
+      } catch {
+        return null;
+      }
+    }
+    if (m.imagePath) {
+      try {
+        return {
+          buffer: fs.readFileSync(m.imagePath),
+          mime: m.imageMime || mimeFromFile(m.imagePath),
+          path: m.imagePath,
+        };
+      } catch {
+        return { missing: true, path: m.imagePath };
+      }
+    }
+    return null;
+  }
+  render(width) {
+    const key = `${width}|${this.msg.imagePath || ""}|${this.msg.imageDataBase64 ? this.msg.imageDataBase64.length : 0}|${this.msg.pending ? 1 : 0}`;
+    if (this.cached && this.cachedKey === key && this.cachedWidth === width) return this.cached;
+    const m = this.msg || {};
+    const out = [];
+    if (m.pending) {
+      out.push(truncateToWidth(T.muted("  " + T.iconGap("image", T.accent) + "Generating image…"), width));
+      this.cached = out;
+      this.cachedKey = key;
+      this.cachedWidth = width;
+      return out;
+    }
+    const data = this.readBytes();
+    if (!data) return [];
+    if (data.missing) {
+      out.push(...wrapTextWithAnsi("  " + T.warn("Image file not found: " + data.path), width));
+      this.cached = out;
+      this.cachedKey = key;
+      this.cachedWidth = width;
+      return out;
+    }
+    const caps = getCapabilities();
+    let shown = false;
+    if (caps.images === "kitty") {
+      ensureImageTranscoder();
+      const canShow = data.mime === "image/png" || !!findImageMagick();
+      if (canShow) {
+        try {
+          const img = new Image(
+            data.buffer.toString("base64"),
+            data.mime,
+            { fallbackColor: (s) => T.muted(s) },
+            {
+              maxWidthCells: Math.max(20, Math.min(width - 4, 56)),
+              maxHeightCells: 18,
+              filename: data.path ? path.basename(data.path) : "generated-image",
+            }
+          );
+          const lines = img.render(width);
+          if (Array.isArray(lines) && lines.length) {
+            out.push(...lines);
+            shown = true;
+          }
+        } catch {
+          shown = false;
+        }
+      }
+    }
+    if (!shown && hasChafa()) {
+      const cols = Math.max(20, Math.min(width - 2, 64));
+      const b64 = data.buffer.toString("base64");
+      const dim = getImageDimensions(b64, data.mime) || { widthPx: 1024, heightPx: 1024 };
+      const rows = Math.max(3, Math.min(24, Math.round((cols * dim.heightPx * 0.5) / Math.max(1, dim.widthPx))));
+      const args = [
+        "--format", "symbols",
+        "--colors", "256",
+        "--animate", "off",
+        "--size", `${cols}x${rows}`,
+      ];
+      if (data.path) args.push(data.path);
+      else args.push("-");
+      const r = spawnSync("chafa", args, {
+        input: data.path ? undefined : data.buffer,
+        maxBuffer: 24 * 1024 * 1024,
+        encoding: "utf8",
+      });
+      if (r.status === 0 && r.stdout) {
+        const rowsOut = r.stdout
+          .replace(/\x1b\[\?25[hl]/g, "")
+          .split(/\r?\n/)
+          .filter((line, i, arr) => !(i === arr.length - 1 && line === ""));
+        for (const line of rowsOut) out.push("  " + line);
+        shown = rowsOut.length > 0;
+      }
+    }
+    if (!shown) {
+      const where = data.path
+        ? `Image saved to ${data.path}`
+        : "Image generated in memory (temporary chat — not saved)";
+      out.push(...wrapTextWithAnsi("  " + T.muted(where), width));
+    } else if (data.path) {
+      out.push(...wrapTextWithAnsi("  " + T.muted("Saved to " + data.path), width));
+    }
+    const hint = store.imageStorageHint();
+    if (hint) out.push(...wrapTextWithAnsi("  " + T.warn(hint), width));
+    this.cached = out;
+    this.cachedKey = key;
+    this.cachedWidth = width;
+    return out;
+  }
+}
+
 export class MessageView {
   constructor(msg, opts = {}) {
     this.msg = msg;
@@ -247,6 +442,7 @@ export class MessageView {
     this.lastContent = null;
     this.cached = null;
     this.cachedWidth = 0;
+    this.image = null;
   }
 
   setModelLabel(label) {
@@ -269,6 +465,7 @@ export class MessageView {
 
   invalidate() {
     this.md.invalidate();
+    this.image?.invalidate();
     this.cached = null;
   }
 
@@ -334,6 +531,14 @@ export class MessageView {
       for (const l of wrapTruncated(String(m.reasoning).trim(), inner - 2, THINK_MAX_LINES, m.streaming && !m.content)) {
         lines.push(T.border("▏") + T.reasoning(l));
       }
+      lines.push("");
+    }
+
+    if (m.image) {
+      if (!this.image) this.image = new GeneratedImage(m);
+      const meta = [m.imageModelLabel || m.imageModel, m.imageWidth && m.imageHeight ? `${m.imageWidth}×${m.imageHeight}` : ""].filter(Boolean).join(" · ");
+      if (meta) lines.push(truncateToWidth("  " + T.muted(meta), width));
+      if (!m.failed) lines.push(...this.image.render(width));
       lines.push("");
     }
 
@@ -754,13 +959,14 @@ export class HelpDialog extends Container {
           row("cog", "Ctrl+S", "settings (keys, icons, powerline, GitHub MCP, instructions)"),
           row("paint", "Ctrl+T", "choose theme (live preview)"),
           row("refresh", "Ctrl+R", "regenerate last reply"),
-          row("power", "Ctrl+C", "stop streaming, or quit when idle"),
-          row("undo", "Esc", "stop streaming"),
+          row("power", "Ctrl+C", "stop streaming/image, or quit when idle"),
+          row("undo", "Esc", "stop streaming or image generation"),
           row("search", "PgUp / PgDn", "scroll transcript"),
           "",
           T.iconGap("branch", T.accent) + T.bold("Slash commands"),
           T.muted("  /new /temp /chats /models /settings /key <gateway> <key> /persona <id> /stats"),
           T.muted("  /ideas  pick a starter prompt  ·  /attach <path>  attach a file"),
+          T.muted("  /image <prompt>  generate an image  ·  /image models  ·  /image ratio square|landscape|portrait"),
           T.muted("  /detach  /effort <level>  /export md|json|txt [path]  /import <path>"),
           T.muted("  /fork  /rename <title>  /pin  /retry  /edit  /del  /clear  /undo"),
           T.muted("  /copy [last|user|N]  copy a message  ·  /find  search this chat"),

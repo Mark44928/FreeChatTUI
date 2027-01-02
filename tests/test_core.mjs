@@ -10,12 +10,14 @@ const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "freechat-tui-test-"));
 process.env.FREECHAT_TUI_CONFIG = path.join(tmpRoot, "config");
 process.env.FREECHAT_TUI_DATA = path.join(tmpRoot, "data");
 process.env.FREECHAT_TUI_CACHE = path.join(tmpRoot, "cache");
+process.env.FREECHAT_TUI_IMAGE_DIR = path.join(tmpRoot, "images");
 
 import * as core from "../src/core.js";
 import * as chatApi from "../src/chat.js";
 import * as catalog from "../src/catalog.js";
 import * as store from "../src/store.js";
 import * as suggestions from "../src/suggestions.js";
+import * as images from "../src/images.js";
 import * as githubMcp from "../src/github-mcp.js";
 import * as wolframMcp from "../src/wolfram-mcp.js";
 import { setRunCommandApproval } from "../src/run-command.js";
@@ -23,11 +25,11 @@ import { ReplSession, parseReplInput, runRepl } from "../src/repl.js";
 import { PassThrough } from "node:stream";
 import { extractMcpMessage, extractToolText } from "../src/mcp.js";
 import { fmtK, exportChatJson, App, selectMessageForCopy, copyTextToClipboard, BREAK_REMINDER_MS } from "../src/app.js";
-import { MessageView, LineView, SearchPicker, Panel, HelpDialog, ChatSidebar, transformTaskLists, WelcomeView, TimedThemeEditor, MessagePeek } from "../src/components.js";
+import { MessageView, LineView, SearchPicker, Panel, HelpDialog, ChatSidebar, transformTaskLists, WelcomeView, TimedThemeEditor, MessagePeek, GeneratedImage } from "../src/components.js";
 import * as timed from "../src/timed-themes.js";
 import { highlightLines } from "../src/highlight.js";
 import { T, THEME_NAMES, setIcons, setPowerline, powerlineOn, setPowerlineStyle, powerlineStyle, setPowerlineCap, powerlineCap } from "../src/theme.js";
-import { visibleWidth } from "@earendil-works/pi-tui";
+import { visibleWidth, setCapabilityOverrides, resetCapabilitiesCache } from "@earendil-works/pi-tui";
 
 let passed = 0;
 let failed = 0;
@@ -1506,6 +1508,19 @@ for (const k of Object.keys(process.env)) {
     check("repl: /apps lists saved Mini Apps", failOut.includes("Mini Apps") && failOut.includes("Calc") && failOut.includes("v2"));
     await s2.handleLine("/apps rm Calc");
     check("repl: /apps rm deletes a saved Mini App", store.loadConfig().miniapps.length === 0);
+    const replPng = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl2nXQAAAAASUVORK5CYII=", "base64");
+    failOut = "";
+    await withFetch(async () => ({
+      ok: true,
+      status: 200,
+      headers: { get: () => "image/png" },
+      arrayBuffer: async () => Uint8Array.from(replPng).buffer,
+    }), async () => {
+      await s2.handleLine("/image repl apple");
+    });
+    const replImg = s2.chat.messages.at(-1);
+    check("repl: /image generates, saves and records the image turn",
+      failOut.includes("Image saved to") && replImg && replImg.image === true && !!replImg.imagePath && fs.existsSync(replImg.imagePath));
     let appOut = "";
     const appReply = async (req) => {
       req.onToken("```html\n<h1>Hi</h1>\n```");
@@ -1556,6 +1571,153 @@ for (const k of Object.keys(process.env)) {
     !src.includes("async send(text, presetFiles) {\n    if (this.streaming) return;"));
 }
 for (const [k, v] of Object.entries(envBackup)) process.env[k] = v;
+
+// ── Image generation (web providers ported to TUI) ───────────────────────
+{
+  const opts = images.imageProviderOptions();
+  const ids = opts.map((o) => o.id);
+  check(
+    "images: provider list mirrors web (Pollinations/Horde/OVH/HF Spaces/Cloudflare)",
+    ids.includes("pollinations") && ids.includes("horde") && ids.includes("ovh:sdxl") &&
+      core.HF_IMAGE_SPACES.length === 2 && ids.includes(core.HF_IMAGE_SPACES[0].id) && ids.includes(core.HF_IMAGE_SPACES[1].id) &&
+      core.CF_IMAGE_MODELS.every((m) => ids.includes(m.id))
+  );
+  check(
+    "images: Hugging Face Spaces payloads, ratios and labels",
+    core.hfSpaceInferData("hf:black-forest-labs/FLUX.1-schnell", "apple", { seed: 5, width: 1024, height: 576 }).join("|") === "apple|5|false|1024|576|4" &&
+      core.hfSpaceInferData("hf:black-forest-labs/FLUX.2-klein-4B", "apple", { seed: 5, width: 1024, height: 576 })[2] === "Distilled (4 steps)" &&
+      core.hfSpaceInferData("hf:black-forest-labs/FLUX.2-klein-4B", "apple", { seed: 5, width: 1024, height: 576 }).length === 10 &&
+      images.imageDims("hf:black-forest-labs/FLUX.1-schnell", "landscape").w === 1024 &&
+      images.imageModelLabel("hf:black-forest-labs/FLUX.1-schnell").includes("Hugging Face") &&
+      images.imageModelNeedsKey("@cf/black-forest-labs/flux-1-schnell") === true &&
+      images.imageModelNeedsKey("pollinations") === false
+  );
+  check(
+    "images: MIME sniffing and Gradio SSE parser",
+    images.mimeForBuffer(Buffer.from("RIFFxxxxWEBP")) === "image/webp" &&
+      images.mimeForBuffer(Buffer.from([0xff, 0xd8, 0xff, 0x00])) === "image/jpeg" &&
+      images.testHooks.parseGradioSse('event: complete\ndata: [{"url":"https://example.com/a.webp"}, 7]\n\n').data[0].url === "https://example.com/a.webp" &&
+      images.testHooks.parseGradioSse('event: error\ndata: ["quota used up"]\n\n').error.includes("quota used up")
+  );
+  const webp = Buffer.from("RIFFxxxxWEBP", "ascii");
+  const hfResult = await withFetch(async (url) => {
+    if (url.endsWith("/gradio_api/call/infer")) return jsonRes({ event_id: "ev1" });
+    if (url.includes("/gradio_api/call/infer/ev1")) {
+      return { ok: true, status: 200, headers: { get: () => "text/event-stream" }, text: async () => 'event: complete\ndata: [{"url":"https://cdn.example/image.webp"}, 5]\n\n' };
+    }
+    if (url === "https://cdn.example/image.webp") {
+      return { ok: true, status: 200, headers: { get: () => "image/webp" }, arrayBuffer: async () => Uint8Array.from(webp).buffer };
+    }
+    throw new Error("unexpected URL " + url);
+  }, async (calls) => {
+    const res = await images.generateImage({
+      model: "hf:black-forest-labs/FLUX.1-schnell",
+      prompt: "apple",
+      ratio: "landscape",
+      seed: 5,
+    });
+    return { res, calls };
+  });
+  check(
+    "images: Hugging Face Space request flow (POST -> SSE -> download)",
+    hfResult.res.buffer.equals(webp) && hfResult.res.mime === "image/webp" && hfResult.calls.length === 3 &&
+      JSON.parse(hfResult.calls[0].opts.body).data.join("|") === "apple|5|false|1024|576|4"
+  );
+  const cfNoKey = await images.generateImage({ model: "@cf/black-forest-labs/flux-1-schnell", prompt: "x" }).then(() => "ok", (e) => e.message);
+  check("images: Cloudflare image models require account_id:token", cfNoKey.includes("account_id:token"));
+
+  // Full TUI flow: generate, save, render kitty/chafa/path.
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl2nXQAAAAASUVORK5CYII=", "base64");
+  const app = new App({ terminal: fakeTerminal() });
+  app.cfg.settings.imageModel = "pollinations";
+  app.cfg.settings.imageRatio = "square";
+  await withFetch(async () => ({
+    ok: true,
+    status: 200,
+    headers: { get: () => "image/png" },
+    arrayBuffer: async () => Uint8Array.from(png).buffer,
+  }), async () => {
+    await app.generateImage("tiny red dot");
+  });
+  const chat = app.currentChat(false);
+  const imgMsg = chat && chat.messages.at(-1);
+  check(
+    "app image: /image saves chat turn, file and clears busy state",
+    !!imgMsg && imgMsg.image === true && !!imgMsg.imagePath && fs.existsSync(imgMsg.imagePath) &&
+      fs.readFileSync(imgMsg.imagePath).equals(png) && !imgMsg.pending && app.imageBusy === false &&
+      chat.messages.at(-2).role === "user" && chat.messages.at(-2).content === "tiny red dot"
+  );
+  setCapabilityOverrides({ images: null });
+  resetCapabilitiesCache();
+  const plainLines = new MessageView(imgMsg, {}).render(80);
+  const plainText = plainLines.map((l) => l.replace(/\x1b\[[0-9;]*m/g, "")).join("");
+  check(
+    "image view: non-kitty fallback stays in width and shows saved path",
+    plainLines.every((l) => visibleWidth(l) <= 80) && plainText.includes(imgMsg.imagePath) &&
+      (plainText.includes("\x1b[") || plainText.includes("Image saved to") || plainText.includes("Saved to"))
+  );
+  setCapabilityOverrides({ images: "kitty" });
+  resetCapabilitiesCache();
+  const kittyLines = new MessageView(imgMsg, {}).render(80);
+  const kittyText = kittyLines.map((l) => l.replace(/\x1b_G[\s\S]*?\x1b\\/g, "").replace(/\x1b\[[0-9;]*m/g, "")).join("");
+  check(
+    "image view: kitty graphics protocol used when supported",
+    kittyLines.join("\n").includes("\x1b_G") && kittyText.includes(imgMsg.imagePath)
+  );
+  setCapabilityOverrides({});
+  resetCapabilitiesCache();
+
+  // Android shared storage branch (Pictures/FreeChatTUI) + 0644 mode.
+  {
+    const prevPics = process.env.FREECHAT_TUI_PICTURES_DIR;
+    const prevImageDir = process.env.FREECHAT_TUI_IMAGE_DIR;
+    const pics = fs.mkdtempSync(path.join(os.tmpdir(), "freechat-tui-pics-"));
+    delete process.env.FREECHAT_TUI_IMAGE_DIR;
+    process.env.FREECHAT_TUI_PICTURES_DIR = pics;
+    const sharedFile = store.saveGeneratedImage(png, "image/png", "shared dot");
+    check(
+      "images: Android shared Pictures/FreeChatTUI is preferred with 0644 file mode",
+      sharedFile.startsWith(path.join(fs.realpathSync(pics), "FreeChatTUI")) &&
+        (fs.statSync(sharedFile).mode & 0o777) === 0o644 &&
+        store.imagesDir().includes("FreeChatTUI")
+    );
+    if (prevPics === undefined) delete process.env.FREECHAT_TUI_PICTURES_DIR;
+    else process.env.FREECHAT_TUI_PICTURES_DIR = prevPics;
+    if (prevImageDir === undefined) delete process.env.FREECHAT_TUI_IMAGE_DIR;
+    else process.env.FREECHAT_TUI_IMAGE_DIR = prevImageDir;
+    fs.rmSync(pics, { recursive: true, force: true });
+  }
+
+  app.newChat(true);
+  await withFetch(async () => ({
+    ok: true,
+    status: 200,
+    headers: { get: () => "image/png" },
+    arrayBuffer: async () => Uint8Array.from(png).buffer,
+  }), async () => {
+    await app.generateImage("secret dot");
+  });
+  const secretChat = app.currentChat(false);
+  const secretMsg = secretChat.messages.at(-1);
+  check(
+    "app image: temporary chat keeps image in memory (never writes a chat file)",
+    !!secretMsg && secretMsg.image === true && typeof secretMsg.imageDataBase64 === "string" && !secretMsg.imagePath &&
+      !JSON.stringify(store.loadChats()).includes("secret dot")
+  );
+  const storeSrc = fs.readFileSync(new URL("../src/store.js", import.meta.url), "utf8");
+  check(
+    "images: Android shared storage, 0644 mode and media scan wired",
+    storeSrc.includes('"storage", "pictures"') && storeSrc.includes("0o644") &&
+      storeSrc.includes("termux-media-scan") && storeSrc.includes("termux-setup-storage") &&
+      storeSrc.includes("FREECHAT_TUI_IMAGE_DIR") && storeSrc.includes("FREECHAT_TUI_PICTURES_DIR") &&
+      storeSrc.includes("xdg-user-dir") && storeSrc.includes("XDG_PICTURES_DIR") && storeSrc.includes('path.join(home, "Pictures")')
+  );
+  check("app image: slash command + settings + palette wired",
+    fs.readFileSync(new URL("../src/app.js", import.meta.url), "utf8").includes('{ name: "image",') &&
+      fs.readFileSync(new URL("../src/app.js", import.meta.url), "utf8").includes("promptImage()") &&
+      fs.readFileSync(new URL("../src/app.js", import.meta.url), "utf8").includes("id: \"imageModel\"")
+  );
+}
 
 fs.rmSync(tmpRoot, { recursive: true, force: true });
 fs.rmSync(appTmp, { recursive: true, force: true });

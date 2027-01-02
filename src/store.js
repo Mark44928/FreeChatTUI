@@ -6,6 +6,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
+import { spawnSync } from "node:child_process";
 import { THEME_NAMES } from "./theme.js";
 import { DEFAULT_BANDS, normalizeBands, normalizeClock } from "./timed-themes.js";
 
@@ -21,6 +22,106 @@ export function dataDir() {
     process.env.FREECHAT_TUI_DATA ||
     path.join(process.env.XDG_DATA_HOME || path.join(os.homedir(), ".local", "share"), "freechat-tui")
   );
+}
+
+function xdgPicturesDir(home) {
+  try {
+    const r = spawnSync("xdg-user-dir", ["PICTURES"], { encoding: "utf8", timeout: 1000 });
+    if (r && r.status === 0) {
+      const dir = String(r.stdout || "").trim();
+      if (dir && dir !== home && path.isAbsolute(dir)) return dir;
+    }
+  } catch {
+    /* xdg-user-dir not installed */
+  }
+  return "";
+}
+
+function sharedPicturesRoot() {
+  const forced = String(process.env.FREECHAT_TUI_PICTURES_DIR || "").trim();
+  if (forced) {
+    try {
+      const real = fs.realpathSync(forced);
+      if (fs.statSync(real).isDirectory()) return { root: real, forced: true, android: false };
+    } catch {
+      return null;
+    }
+  }
+  const home = os.homedir();
+  const prefix = String(process.env.PREFIX || "");
+  const isTermux =
+    process.platform === "android" ||
+    prefix.includes("com.termux") ||
+    fs.existsSync(path.join(home, "storage"));
+  if (isTermux) {
+    const candidates = [
+      process.env.EXTERNAL_STORAGE ? path.join(process.env.EXTERNAL_STORAGE, "Pictures") : "",
+      path.join(home, "storage", "pictures"),
+      path.join(home, "storage", "shared", "Pictures"),
+    ];
+    for (const dir of candidates) {
+      if (!dir) continue;
+      try {
+        const real = fs.realpathSync(dir);
+        if (!fs.statSync(real).isDirectory()) continue;
+        fs.accessSync(real, fs.constants.W_OK);
+        return { root: real, forced: false, android: true };
+      } catch {
+        /* try next candidate */
+      }
+    }
+    return null;
+  }
+  // Desktop platforms (Linux / macOS / Windows): use the user's Pictures
+  // folder so file managers and photo apps can see generated images. Respect
+  // XDG_PICTURES_DIR / xdg-user-dir; fall back to ~/Pictures and let the save
+  // create it when its parent is writable.
+  const candidates = [
+    String(process.env.XDG_PICTURES_DIR || "").trim(),
+    process.platform === "linux" ? xdgPicturesDir(home) : "",
+    path.join(home, "Pictures"),
+  ];
+  for (const dir of candidates) {
+    if (!dir) continue;
+    const abs = path.resolve(dir);
+    try {
+      if (fs.existsSync(abs)) {
+        const real = fs.realpathSync(abs);
+        if (!fs.statSync(real).isDirectory()) continue;
+        fs.accessSync(real, fs.constants.W_OK);
+        return { root: real, forced: false, android: false };
+      }
+      const parent = path.dirname(abs);
+      if (fs.statSync(parent).isDirectory()) {
+        fs.accessSync(parent, fs.constants.W_OK);
+        return { root: abs, forced: false, android: false };
+      }
+    } catch {
+      /* try next candidate */
+    }
+  }
+  return null;
+}
+
+export function sharedImagesDir() {
+  const pictures = sharedPicturesRoot();
+  return pictures ? path.join(pictures.root, "FreeChatTUI") : "";
+}
+
+export function imagesDir() {
+  const override = String(process.env.FREECHAT_TUI_IMAGE_DIR || "").trim();
+  if (override) return path.resolve(override);
+  return sharedImagesDir() || path.join(dataDir(), "images");
+}
+
+export function imageStorageHint() {
+  if (String(process.env.FREECHAT_TUI_IMAGE_DIR || "").trim()) return "";
+  if (sharedPicturesRoot()) return "";
+  const prefix = String(process.env.PREFIX || "");
+  if (process.platform === "android" || prefix.includes("com.termux")) {
+    return "Run termux-setup-storage to save images into Android Pictures.";
+  }
+  return "Pictures folder unavailable — saved in FreeChat's data folder.";
 }
 
 export const DEFAULT_CONFIG = {
@@ -48,6 +149,8 @@ export const DEFAULT_CONFIG = {
     effort: "",
     gateway: "",
     model: "",
+    imageModel: "pollinations",
+    imageRatio: "square",
     // 0 = auto: send the model's own output limit, omit max_tokens when the
     // catalog does not publish one (LibreChat/Open WebUI behavior). A positive
     // number is an explicit cap.
@@ -106,6 +209,10 @@ export function envKeys(env = process.env) {
 
 export function envGithubToken(env = process.env) {
   return String(env.FREECHAT_GITHUB_TOKEN || "").trim();
+}
+
+export function envHfToken(env = process.env) {
+  return String(env.HF_TOKEN || "").trim();
 }
 
 function readJson(file) {
@@ -352,6 +459,42 @@ export function saveChats(chats, activeId) {
   }));
   const active = storable.some((c) => c.id === activeId) ? activeId : "";
   writeJson(chatsFile(), { activeId: active, chats: storable }, 0o600);
+}
+
+export function saveGeneratedImage(buffer, mime, prompt = "") {
+  const override = String(process.env.FREECHAT_TUI_IMAGE_DIR || "").trim();
+  const sharedRoot = sharedPicturesRoot();
+  const shared = !override && !!sharedRoot;
+  const dir = imagesDir();
+  fs.mkdirSync(dir, { recursive: true });
+  const base =
+    String(prompt || "image")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 50) || "image";
+  const m = String(mime || "").toLowerCase();
+  const ext = m.includes("jpeg") || m.includes("jpg") ? ".jpg" : m.includes("webp") ? ".webp" : m.includes("gif") ? ".gif" : ".png";
+  const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+  const file = path.join(dir, `${stamp}-${base}${ext}`);
+  fs.writeFileSync(file, buffer, { mode: shared ? 0o644 : 0o600 });
+  if (shared) {
+    try {
+      fs.chmodSync(file, 0o644);
+    } catch {
+      /* shared FUSE may ignore chmod */
+    }
+    // Android MediaStore has to be told about files written from Termux before
+    // Gallery/Photos shows them. Best effort: Files app already sees Pictures.
+    if (sharedRoot.android && !sharedRoot.forced) {
+      try {
+        spawnSync("termux-media-scan", [file], { stdio: "ignore", timeout: 8000 });
+      } catch {
+        /* termux-api not installed or scan failed */
+      }
+    }
+  }
+  return file;
 }
 
 export function loadDrafts() {

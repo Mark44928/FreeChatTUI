@@ -54,9 +54,53 @@ It keeps the TUI look: the active theme and icons, figlet banner, styled
 prompt, live thinking spinner, thought summary, tool activity lines, source
 chips, boxed error cards and colored command tables (piped output stays plain).
 Commands: `/models`, `/model <gate|n>`, `/effort`, `/key <gateway> <key>`, `/new`,
-`/chats`, `/switch`, `/clear`, `/tools`, `/prompts`, `/prompt`, `/apps`,
+`/chats`, `/switch`, `/clear`, `/tools`, `/prompts`, `/prompt`, `/apps`, `/image`,
 `/refresh`, `/help`, `/exit`. Ctrl+C stops a streaming reply (press twice when
 idle to exit). Tool approval questions reuse the same input line (`y`/`n`).
+
+### Image generation
+
+Generate images without leaving the TUI: `/image <prompt>` uses the selected
+provider, `/image` opens the prompt dialog, `/image models` opens the provider
+picker, `/image model <id>` selects one, and `/image ratio square|landscape|portrait`
+sets the aspect ratio. Settings also has **Image provider** and **Image aspect
+ratio**; the command palette has **Generate image…**. In REPL mode
+`/image <prompt>` generates and saves the file and records the image turn.
+
+Providers mirror FreeChat web, all called directly with no relay:
+
+- **Pollinations** — keyless, 768px max, ~1 image / 45s per IP.
+- **AI Horde** — keyless queue, live worker model list.
+- **OVHcloud SDXL** — keyless free, ~2 images/min, square only (retiring Feb 2027).
+- **Hugging Face Spaces** — keyless FLUX.1 schnell and FLUX.2 klein 4B demos via
+  their Gradio API, shared anonymous ZeroGPU quota (~2 min/day); set `HF_TOKEN`
+  to send `X-HF-Authorization` and use your own quota.
+- **Cloudflare Workers AI** — free image models with your existing
+  `account_id:token` key (10,000 free Neurons/day).
+
+Generated images go to the user's visible Pictures folder on every platform:
+
+- **Linux / macOS / Windows:** `~/Pictures/FreeChatTUI/` (respects
+  `XDG_PICTURES_DIR` and `xdg-user-dir PICTURES` on Linux, which is how most
+  desktops expose the Pictures folder to `~/Pictures`). `~/Pictures` is created
+  if its parent is writable.
+- **Android/Termux:** `/storage/emulated/0/Pictures/FreeChatTUI/` via the
+  `~/storage/pictures` symlink, so Gallery, Photos and Files apps can see them.
+  Files are written mode 0644 and indexed with `termux-media-scan <file>` (when
+  `termux-api` is installed). Run `termux-setup-storage` once and grant Files
+  and Media permission; without it, the TUI falls back to the private images
+  folder and shows a hint.
+- **Fallback:** `~/.local/share/freechat-tui/images/` when shared storage is
+  unavailable. Set `FREECHAT_TUI_IMAGE_DIR` to override the directory on any
+  platform.
+
+The full saved path is shown under the image.
+
+The TUI previews images inline with the Kitty/iTerm2 graphics protocol when the
+terminal supports it (non-PNG images are transcoded to PNG with ImageMagick if
+available), otherwise with a **chafa** ANSI preview when chafa is installed,
+otherwise it simply prints `Image saved to <path>`. Temporary (secret) chats
+keep the image in memory only — nothing is written to disk.
 
 ### Prompt library
 

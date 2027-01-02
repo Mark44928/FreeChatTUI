@@ -4,6 +4,34 @@ All notable changes to FreeChat TUI are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/), and this project adheres to
 [Semantic Versioning](https://semver.org/).
 
+## [0.6.0] - 2026-01-02
+
+### Added
+- Image generation in the TUI: `/image <prompt>`, `/image models`,
+  `/image model <id>`, `/image ratio square|landscape|portrait`, the command
+  palette's "Generate image…" action, and Settings → Image provider / Image
+  aspect ratio. REPL parity: `/image <prompt>` saves the generated image and
+  records the image turn.
+- All FreeChat web image providers ported to the TUI, calling providers
+  directly: Pollinations (keyless), AI Horde (keyless live worker models),
+  OVHcloud SDXL (keyless free), two keyless Hugging Face Spaces (FLUX.1 schnell
+  and FLUX.2 klein 4B via Gradio), and Cloudflare Workers AI free image models
+  (keyed `account_id:token`). `HF_TOKEN` is sent as `X-HF-Authorization` when
+  set to raise the Hugging Face ZeroGPU quota.
+- Inline image viewer: Kitty/iTerm2 graphics through pi-tui's `Image` component
+  (non-PNG images transcoded with ImageMagick), a `chafa` ANSI preview fallback,
+  and a plain `Image saved to <path>` fallback when neither is available.
+- Generated images save under `~/.local/share/freechat-tui/images/` (0600) with
+  the path shown under the preview. Temporary/secret chats keep the image in
+  memory only and never write it to disk.
+- Generated images now save to the visible Pictures folder on every platform:
+  desktop Linux/macOS/Windows use `~/Pictures/FreeChatTUI/` (honoring
+  `XDG_PICTURES_DIR` / `xdg-user-dir PICTURES` on Linux), while Android/Termux
+  saves to `/storage/emulated/0/Pictures/FreeChatTUI/` (via `~/storage/pictures`)
+  with mode 0644 and indexes with `termux-media-scan` so Gallery, Photos and
+  Files apps can view them. Falls back to the private images dir with a
+  `termux-setup-storage` hint when shared storage is unavailable.
+
 ## [0.5.0] - 2026-12-30
 
 ### Added

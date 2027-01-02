@@ -27,6 +27,7 @@ import * as wolframMcp from "./wolfram-mcp.js";
 import { setRunCommandApproval } from "./run-command.js";
 import * as store from "./store.js";
 import * as catalog from "./catalog.js";
+import * as images from "./images.js";
 import * as timed from "./timed-themes.js";
 import { SUGGESTION_POOL, rollSuggestions } from "./suggestions.js";
 import {
@@ -131,6 +132,7 @@ const SLASH_COMMANDS = [
   { name: "settings", description: "Open settings (Ctrl+S)" },
   { name: "key", description: "Set an API key: /key <gateway> <key>" },
   { name: "attach", description: "Attach a file: /attach <path>" },
+  { name: "image", description: "Generate an image: /image <prompt> | /image models | /image ratio <square|landscape|portrait>" },
   { name: "detach", description: "Drop staged attachments" },
   { name: "effort", description: "Set reasoning effort: /effort <level|auto>" },
   { name: "persona", description: "Set the system-prompt persona: /persona <id>" },
@@ -282,6 +284,8 @@ export class App {
     this.abort = null;
     this.streams = new Map();
     this.pendingFiles = [];
+    this.imageBusy = false;
+    this.imageAbort = null;
     this.status = "";
     this.statusKind = "info";
     this.statusTimer = 0;
@@ -839,6 +843,21 @@ export class App {
           }),
       },
       {
+        id: "imageModel",
+        label: `${T.iconGap("image", T.accent)}Image provider`,
+        currentValue: images.imageModelLabel(this.cfg.settings.imageModel || "pollinations"),
+        description: "Provider used by /image <prompt>. Cloudflare models need your account_id:token key.",
+        submenu: (cur, done) =>
+          this.imageModelPickerComponent((id) => done(images.imageModelLabel(id)), () => done()),
+      },
+      {
+        id: "imageRatio",
+        label: `${T.iconGap("image", T.accent)}Image aspect ratio`,
+        currentValue: images.imageRatioFor(this.cfg.settings.imageRatio),
+        values: images.RATIO_NAMES,
+        description: "Requested shape for generated images (OVHcloud SDXL is square only).",
+      },
+      {
         id: "timedThemes",
         label: `${T.iconGap("clock", T.accent)}Timed themes`,
         currentValue:
@@ -1210,6 +1229,16 @@ export class App {
 
   onSettingChanged(id, value) {
     switch (id) {
+      case "imageModel":
+        if (images.normalizeImageModel(value)) {
+          this.cfg.settings.imageModel = images.normalizeImageModel(value);
+          store.saveConfig(this.cfg);
+        }
+        break;
+      case "imageRatio":
+        this.cfg.settings.imageRatio = images.imageRatioFor(value);
+        store.saveConfig(this.cfg);
+        break;
       case "theme":
         if (THEME_NAMES.includes(value)) {
           applyTheme(value);
@@ -1553,6 +1582,7 @@ export class App {
       ["copy", "Copy last message", "Copy the newest message in this chat", () => this.copyMessage("1")],
       ["cog", "Settings…", "Keys, theme, instructions, GitHub MCP (Ctrl+S)", () => this.openSettings()],
       ["attach", "Attach file…", "Stage an image, text file or PDF for the next message", () => this.promptAttach()],
+      ["image", "Generate image…", `Current provider: ${images.imageModelLabel(this.cfg.settings.imageModel || "pollinations")}`, () => this.promptImage()],
       ["trash", "Detach files", "Drop staged attachments", () => {
         this.pendingFiles = [];
         this.notify("Attachments cleared.");
@@ -1604,7 +1634,9 @@ export class App {
 
   onGlobalKey(data) {
     if (matchesKey(data, "ctrl+c")) {
-      if (this.streaming) {
+      if (this.imageBusy) {
+        this.stopImage();
+      } else if (this.streaming) {
         this.stopStream();
       } else {
         this.quit();
@@ -1657,6 +1689,10 @@ export class App {
     }
     if (matchesKey(data, "ctrl+b")) {
       this.toggleSidebar();
+      return { consume: true };
+    }
+    if (matchesKey(data, "escape") && this.imageBusy) {
+      this.stopImage();
       return { consume: true };
     }
     if (matchesKey(data, "escape") && this.streaming) {
@@ -2011,8 +2047,8 @@ export class App {
   // ── commands ────────────────────────────────────────────────────────────
 
   async onSubmit(text) {
-    if (this.streaming && !String(text || "").startsWith("/")) {
-      this.notify("Still streaming — Esc stops the reply.", "warn");
+    if ((this.streaming || this.imageBusy) && !String(text || "").startsWith("/")) {
+      this.notify(this.imageBusy ? "Still generating an image — Esc stops it." : "Still streaming — Esc stops the reply.", "warn");
       return;
     }
     const value = String(text || "").trim();
@@ -2120,6 +2156,9 @@ export class App {
       }
       case "attach":
         this.attachFile(rest.replace(/^["'](.*)["']$/, "$1"));
+        return true;
+      case "image":
+        await this.imageCommand(rest);
         return true;
       case "detach":
         this.pendingFiles = [];
@@ -2264,6 +2303,202 @@ export class App {
         return true;
       default:
         return false;
+    }
+  }
+
+  // ── image generation ────────────────────────────────────────────────────
+  imageModelPickerComponent(onPick, onCancel, showOverlay = false) {
+    const options = images.imageProviderOptions();
+    const current = images.normalizeImageModel(this.cfg.settings.imageModel || "pollinations") || "pollinations";
+    const picker = new SearchPicker({
+      title: "Image provider — type to filter",
+      hint: "↑↓ choose · Enter select · Esc cancel",
+      getItems: (q) => {
+        const needle = String(q || "").trim().toLowerCase();
+        return options
+          .filter((o) => !needle || `${o.id}\n${o.label}`.toLowerCase().includes(needle))
+          .map((o) => ({
+            value: o.id,
+            label: `${o.id === current ? "● " : "  "}${o.label}`,
+            description: o.id,
+          }));
+      },
+      maxVisible: this.maxListRows(),
+      onSelect: (item) => {
+        const id = images.normalizeImageModel(item.value) || "pollinations";
+        this.cfg.settings.imageModel = id;
+        store.saveConfig(this.cfg);
+        if (showOverlay) this.closeOverlay();
+        this.notify(`Image provider: ${images.imageModelLabel(id)}`, "ok", 2500);
+        if (onPick) onPick(id);
+      },
+      onCancel: () => {
+        if (showOverlay) this.closeOverlay();
+        if (onCancel) onCancel();
+      },
+    });
+    return picker;
+  }
+
+  openImageModelPicker() {
+    if (this.tui.hasOverlay()) return;
+    this.showOverlay(this.imageModelPickerComponent(null, null, true));
+  }
+
+  async imageCommand(rest) {
+    const arg = String(rest || "").trim();
+    if (!arg) {
+      this.promptImage();
+      return;
+    }
+    if (/^(models?|providers?)$/i.test(arg)) {
+      this.openImageModelPicker();
+      return;
+    }
+    const pm = arg.match(/^(?:model|provider)\s+([\s\S]+)$/i);
+    if (pm) {
+      const q = pm[1].trim().toLowerCase();
+      const hit = images.imageProviderOptions().find((o) => o.id.toLowerCase() === q || o.label.toLowerCase() === q);
+      if (!hit) {
+        this.notify(`Unknown image provider "${pm[1]}". /image models lists them.`, "warn", 5000);
+        return;
+      }
+      this.cfg.settings.imageModel = hit.id;
+      store.saveConfig(this.cfg);
+      this.notify(`Image provider: ${images.imageModelLabel(hit.id)}`, "ok", 2500);
+      return;
+    }
+    const rm = arg.match(/^ratio\s+(\S+)$/i);
+    if (rm) {
+      const r = rm[1].toLowerCase();
+      if (!images.IMAGE_RATIOS[r]) {
+        this.notify(`Usage: /image ratio ${images.RATIO_NAMES.join("|")}`, "warn", 4000);
+        return;
+      }
+      this.cfg.settings.imageRatio = r;
+      store.saveConfig(this.cfg);
+      this.notify(`Image aspect ratio: ${r}`, "ok", 2200);
+      return;
+    }
+    await this.generateImage(arg);
+  }
+
+  promptImage() {
+    if (this.tui.hasOverlay()) return;
+    const dlg = new InputDialog({
+      title: "Generate image",
+      placeholder: "Describe the image you want…",
+      hint: `Enter generate · Esc cancel · provider: ${images.imageModelLabel(this.cfg.settings.imageModel || "pollinations")}`,
+      onSubmit: (v) => {
+        this.closeOverlay();
+        this.generateImage(v);
+      },
+      onCancel: () => this.closeOverlay(),
+    });
+    this.showOverlay(dlg);
+  }
+
+  stopImage() {
+    if (!this.imageBusy) return;
+    try {
+      this.imageAbort?.abort();
+    } catch {
+      /* ignore */
+    }
+    this.notify("Stopping image generation…", "warn", 1500);
+  }
+
+  async generateImage(prompt, opts = {}) {
+    const text = String(prompt || "").trim();
+    if (!text) {
+      this.notify("Describe the image you want first.", "info", 2500);
+      return;
+    }
+    if (this.imageBusy) {
+      this.notify("An image is still generating — give it a moment.", "warn", 2500);
+      return;
+    }
+    const modelId = images.normalizeImageModel(opts.model || this.cfg.settings.imageModel || "pollinations") || "pollinations";
+    if (images.imageModelNeedsKey(modelId)) {
+      const key = String(this.keys.cloudflare || "").trim();
+      if (!core.cloudflareImageUrl(modelId, key)) {
+        this.notify("Cloudflare image models need your account_id:token key in API keys.", "error", 6000);
+        return;
+      }
+    }
+    const ratioKey = images.imageRatioFor(opts.ratio || this.cfg.settings.imageRatio || "square");
+    const dims = images.imageDims(modelId, ratioKey);
+    const chat = this.currentChat(true);
+    if (!chat) return;
+    this.noteChatActivity();
+    if (chat.title === "New chat" || chat.title === "Secret chat") {
+      chat.title = text.slice(0, 48) || "Image";
+    }
+    const ts = Date.now();
+    chat.messages.push({ role: "user", content: text, ts });
+    const assistant = {
+      role: "assistant",
+      content: "",
+      image: true,
+      pending: true,
+      imagePrompt: text,
+      imageModel: modelId,
+      imageModelLabel: images.imageModelLabel(modelId),
+      imageRatio: ratioKey,
+      imageWidth: dims.w,
+      imageHeight: dims.h,
+      ts: ts + 1,
+    };
+    chat.messages.push(assistant);
+    this.sessionTurns += 1;
+    chat.updated = ts;
+    this.saveChats();
+    this.rebuildTranscript();
+    this.scrollView.scrollToEnd?.();
+    this.imageBusy = true;
+    const abort = new AbortController();
+    this.imageAbort = abort;
+    this.setStatus(`Generating image with ${images.imageModelLabel(modelId)}…`, "info", 0);
+    try {
+      const res = await images.generateImage({
+        model: modelId,
+        prompt: text,
+        ratio: ratioKey,
+        keys: this.keys,
+        signal: abort.signal,
+        hfToken: store.envHfToken(),
+      });
+      delete assistant.pending;
+      assistant.imageMime = res.mime;
+      if (chat.secret) {
+        assistant.imageDataBase64 = res.buffer.toString("base64");
+      } else {
+        assistant.imagePath = store.saveGeneratedImage(res.buffer, res.mime, text);
+      }
+      chat.updated = Date.now();
+      this.saveChats();
+      this.setStatus("", "info", 0);
+      if (chat.secret) this.notify("Image generated in memory (temporary chat — not saved).", "ok", 5000);
+      else {
+        const hint = store.imageStorageHint();
+        this.notify(`Image saved to ${assistant.imagePath}${hint ? ` — ${hint}` : ""}`, "ok", 5000);
+      }
+    } catch (err) {
+      delete assistant.pending;
+      const stopped = abort.signal.aborted;
+      assistant.failed = true;
+      assistant.failMsg = stopped ? "Image generation stopped." : String((err && err.message) || err);
+      assistant.failKind = stopped ? "stop" : "http";
+      chat.updated = Date.now();
+      this.saveChats();
+      this.setStatus("", "info", 0);
+      this.notify(stopped ? "Image generation stopped." : "Image generation failed.", stopped ? "warn" : "error", 4000);
+    } finally {
+      if (this.imageAbort === abort) this.imageAbort = null;
+      this.imageBusy = false;
+      this.rebuildTranscript();
+      this.scrollView.scrollToEnd?.();
+      this.refreshAll();
     }
   }
 
